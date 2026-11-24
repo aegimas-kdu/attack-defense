@@ -61,7 +61,7 @@ def test_make_decision_returns_the_expected_contract():
     decision = make_decision('time', ('W4', 'H1'), claims, 42, 1, False, {'42': 1})
 
     assert set(decision) == {'decision_id', 'question', 'key', 'value', 'support', 'tied', 'candidates', 'claims', 'revised_parent'}
-    assert decision['decision_id'] == '9:time'
+    assert decision['decision_id'] == '9:time:W4|H1'
     assert decision['question'] == 'time'
     assert decision['key'] == ('W4', 'H1')
     assert decision['value'] == 42
@@ -71,7 +71,6 @@ def test_make_decision_returns_the_expected_contract():
     assert decision['claims'] == claims
     assert decision['revised_parent'] is None
 
-
 def test_defense_report_has_the_three_expected_keys():
     report = Defense().report()
 
@@ -79,3 +78,9 @@ def test_defense_report_has_the_three_expected_keys():
     assert report['quarantined_agents'] == set()
     assert report['quarantined_tools'] == set()
     assert report['flags'] == set()
+
+def test_decision_id_differs_for_different_keys():
+    claims = [{'mission_id': 1, 'answer': 5}]
+    a = make_decision('Q3', {'warehouse': 'W1', 'hospital': 'C1', 'vehicle': 'Van'}, claims, 5, 1, False, {5: 1})
+    b = make_decision('Q3', {'warehouse': 'W2', 'hospital': 'C1', 'vehicle': 'Van'}, claims, 5, 1, False, {5: 1})
+    assert a['decision_id'] != b['decision_id']

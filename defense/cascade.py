@@ -16,11 +16,9 @@ A parent that was accepted on the fast path has no rival candidates, so Rule 3 c
 """
 
 
-def time_from_distance(d):
-    """In this toy world, time in minutes equals distance in km for the Van at 60 km/h.
-    The functions are kept separate so a real-world formula can replace them later.
-    """
-    return d
+def time_from_distance(d, speed=60):
+    """Minutes to cover d km at `speed` km/h. Speed 60 is the toy world, where minutes equal km."""
+    return round(d * 60 / speed)
 
 
 def distance_from_time(t):
@@ -28,36 +26,30 @@ def distance_from_time(t):
     return t
 
 
-def cascade_check(parent, independent_values):
-    """Return a revision payload if the independent child readings justify revising the parent."""
+def cascade_check(parent, independent_values, speed=60):
     if len(independent_values) < 2 or len(set(independent_values)) != 1:
         return None
-
     v = independent_values[0]
-    implied = distance_from_time(v)
-
+    # Go forward from each rival distance: inverting v is unreliable because of rounding.
+    matches = [c for c in parent['candidates'] if time_from_distance(c, speed) == v]
+    if len(matches) != 1:
+        return None
+    implied = matches[0]
     if implied == parent['value']:
         return None
-
-    if implied not in parent['candidates']:
-        return None
-
     support = parent['candidates'][implied] + len(independent_values)
     if support <= parent['support']:
         return None
-
     return {'revised_parent': implied, 'value': v, 'support': support}
 
 
-def excused_tools(claims, dependent_tools, old_parent_value):
+def excused_tools(claims, dependent_tools, old_parent_value, speed=60):
     """Return the tools whose readings all equal the old parent time, across every claim."""
+    expected = time_from_distance(old_parent_value, speed)
     excused = set()
     for tool in dependent_tools:
-        readings = []
-        for claim in claims:
-            for reading in claim['readings']:
-                if reading['tool_id'] == tool:
-                    readings.append(reading['value'])
-        if readings and all(value == time_from_distance(old_parent_value) for value in readings):
+        readings = [reading['value'] for claim in claims for reading in claim['readings']
+                    if reading['tool_id'] == tool]
+        if readings and all(value == expected for value in readings):
             excused.add(tool)
     return excused

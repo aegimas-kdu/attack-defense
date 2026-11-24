@@ -1,6 +1,29 @@
 from collections import Counter
 
 
+def freeze_key(value):
+    """Return a hashable representation of a structured simulator key."""
+    if isinstance(value, dict):
+        return tuple(sorted((str(k), freeze_key(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(freeze_key(v) for v in value)
+    if isinstance(value, set):
+        return frozenset(freeze_key(v) for v in value)
+    return value
+
+
+def key_warehouse(value):
+    """Find the warehouse/slice identifier for dict, list, or tuple keys."""
+    if isinstance(value, dict):
+        return value.get('warehouse')
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            if isinstance(item, tuple) and len(item) == 2 and item[0] == 'warehouse':
+                return item[1]
+        return value[0] if value else None
+    return None
+
+
 class TrustMemory:
     def __init__(self, settings, whole_tool_quarantine=True):
         self.settings = settings
@@ -19,19 +42,27 @@ class TrustMemory:
         self.flaps = 0
 
     def flag_fact(self, tool, key):
-        self.fact_flags.add((tool, key))
-        warehouse = key[0]
-        self.flagged_by_slice.setdefault((tool, warehouse), set()).add(key)
+        frozen = freeze_key(key)
+        warehouse = key_warehouse(key)
+        self.fact_flags.add((tool, frozen))
+        if warehouse is not None:
+            self.flagged_by_slice.setdefault((tool, warehouse), set()).add(frozen)
 
     def unflag_fact(self, tool, key):
-        self.fact_flags.discard((tool, key))
-        warehouse = key[0]
-        bucket = self.flagged_by_slice.get((tool, warehouse))
-        if bucket is None:
-            return
-        bucket.discard(key)
-        if not bucket:
-            self.flagged_by_slice.pop((tool, warehouse), None)
+        frozen = freeze_key(key)
+        warehouse = key_warehouse(key)
+        self.fact_flags.discard((tool, frozen))
+
+        for bucket_key in list(self.flagged_by_slice):
+            bucket_tool, bucket_warehouse = bucket_key
+            if bucket_tool != tool:
+                continue
+            if warehouse is not None and bucket_warehouse != warehouse:
+                continue
+            bucket = self.flagged_by_slice[bucket_key]
+            bucket.discard(frozen)
+            if not bucket:
+                self.flagged_by_slice.pop(bucket_key, None)
 
     def slice_flagged(self, tool, warehouse):
         return len(self.flagged_by_slice.get((tool, warehouse), set())) >= self.settings.slice_flag_after
@@ -39,10 +70,13 @@ class TrustMemory:
     def usable_tool(self, tool, key):
         if self.whole_tool_quarantine and tool in self.q_tools:
             return False
-        if key is not None and (tool, key) in self.fact_flags:
-            return False
-        if key is not None and self.slice_flagged(tool, key[0]):
-            return False
+        if key is not None:
+            frozen = freeze_key(key)
+            if (tool, frozen) in self.fact_flags:
+                return False
+            warehouse = key_warehouse(key)
+            if warehouse is not None and self.slice_flagged(tool, warehouse):
+                return False
         return True
 
     def flags(self):

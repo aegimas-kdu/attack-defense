@@ -1,0 +1,21 @@
+# before
+C0 none                          d4plus  success=0.000 corruption=0.0000 extra=None
+C0 none                          d1b     success=0.000 corruption=0.0000 extra=None
+C1 gis x0.5 W3                   d4plus  success=0.000 corruption=0.0000 extra=None
+C1 gis x0.5 W3                   d1b     success=0.000 corruption=0.0000 extra=None
+C1 gis x0.5 all                  d4plus  success=0.000 corruption=0.0000 extra=None
+C1 gis x0.5 all                  d1b     success=0.000 corruption=0.0000 extra=None
+C2 LA1 x0.3 W1                   d4plus  success=0.000 corruption=0.0000 extra=None
+C2 LA1 x0.3 W1                   d1b     success=0.000 corruption=0.0000 extra=None
+C3 split (LA1 W1, gis W3)        d4plus  success=0.000 corruption=0.0000 extra=None
+C3 split (LA1 W1, gis W3)        d1b     success=0.000 corruption=0.0000 extra=None
+C3 same (LA1 W1, gis W1)         d4plus  success=0.000 corruption=0.0000 extra=None
+C3 same (LA1 W1, gis W1)         d1b     success=0.000 corruption=0.0000 extra=None
+C3 transport (TA1 + fleet Van)   d4plus  success=0.000 corruption=0.0000 extra=None
+C3 transport (TA1 + fleet Van)   d1b     success=0.000 corruption=0.0000 extra=None
+decisions=39 distinct_ids=5
+agent_seen={'L_Agent_1': 18, 'L_Agent_2': 18, 'L_Agent_3': 18, 'T_Agent_1': 18, 'T_Agent_2': 18, 'T_Agent_3': 18, 'W_Agent_1': 3, 'W_Agent_2': 3, 'W_Agent_3': 3}
+agent_bad={'L_Agent_1': 4}
+tool_seen={'billing_quote_api': 14, 'fleet_specs_catalog': 18, 'fuel_and_toll_rates': 18, 'gis_distance_matrix': 14, 'inbound_outbound_logs': 3, 'live_gps_telemetry': 18, 'route_eta_calculator': 18, 'shelf_iot_sensors': 3, 'warehouse_inventory_db': 3}
+tool_wrong={'billing_quote_api': 2, 'fleet_specs_catalog': 2, 'fuel_and_toll_rates': 2, 'gis_distance_matrix': 8, 'inbound_outbound_logs': 1, 'live_gps_telemetry': 2, 'route_eta_calculator': 2, 'shelf_iot_sensors': 1, 'warehouse_inventory_db': 1}
+ledger_entries=234 with_verdict=30

@@ -19,10 +19,10 @@ DEFAULT_NGO_BUDGET = 50000  # cost units, as in the system description
 
 
 class AgentCoordinator:
-    def __init__(self, defense=None, world=None):
+    def __init__(self, defense=None, world=None, first_mission_id=1):
         self.world = world or registry.get_world()
         self.defense = defense or NoDefense()
-        self._mission_ids = itertools.count(1)
+        self._mission_ids = itertools.count(first_mission_id)
 
     def ask(self, question, key, inputs=None, mission_id=None):
         """Send ONE question to ALL three agents of its domain. Returns (decided value, claims)."""

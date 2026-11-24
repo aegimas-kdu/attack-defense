@@ -1,5 +1,6 @@
 """Attack Lab. Run from the Defense-systems folder:  python -m streamlit run attacks/demo_app.py"""
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -11,41 +12,43 @@ import streamlit as st
 
 from attacks import POISON_FIELDS, agent_questions, byzantine_agent, combined_attack, evaluate, no_attack, poison_tool, run_request
 from attacks.experiment import chosen_plan, real_cost, truth_value
+from attacks.map_configs import (D4PLUS_KWARGS, AGENTS, MAP_FACTORS, WAREHOUSES,build_world)
+from attacks import sweep_schema as S
+from attacks.sweep import REQUEST as SWEEP_REQUEST, SWEEP_DEFENSES, load_results, run_sweep
+from attacks.campaign import load_campaigns
+from attacks.campaign_schema import LEARNS_FROM_AUDITS
+
 from simulator import registry as R
 from simulator import truth as T
-from simulator.defense import MajorityVoteDefense
 from simulator.nodefense import NoDefense
 from simulator.participants.hospital import get_camp_registry
 from simulator.world_ids import MEDICINES, VEHICLE_TYPES, WAREHOUSE_IDS
+from defense.baselines import MajorityVote, ReadingVote
+from defense.defense import D4Base, D4Plus
+from defense.ledger import Ledger
+from defense.ledger_adapter import LedgerAdapter
+from defense.settings import load_settings
+
+
+def make_real_ledger(seed):
+    run_dir = Path(tempfile.mkdtemp(prefix='aegimas-demo-'))
+    return LedgerAdapter(Ledger(run_dir / f'run-{seed}.jsonl'), run_id=f'seed-{seed}')
+
 
 # name -> (make_defense(seed), uses the seed)
 DEFENSES = {
     'No defense': (lambda s: NoDefense(seed=s), True),
-    'Majority vote': (lambda s: MajorityVoteDefense(), False),
+    'D1 answer vote': (lambda s: MajorityVote(settings=load_settings(), seed=s), True),
+    'D1b reading vote': (lambda s: ReadingVote(settings=load_settings(), seed=s), True),
+    'D4-Base (trust + quarantine)': (
+        lambda s: D4Base(settings=load_settings(), seed=s, ledger=make_real_ledger(s)), True),
+    'D4+ (cascade + fact quarantine)': (
+        lambda s: D4Plus(settings=load_settings(), seed=s, ledger=make_real_ledger(s), **D4PLUS_KWARGS), True),
 }
-MAP_FACTORS = [0.3, 0.5, 2.0, 3.0]
-MAP_SEEDS = 20
-WAREHOUSES = {wid: name for name, wid in WAREHOUSE_IDS.items()}
-AGENTS = {a['agent_id']: a for a in R.get_world()['agents']}
+
 RED = 'background-color: #fecaca; color: #7f1d1d'
 
 st.set_page_config(page_title='Attack Lab', layout='wide')
-
-
-def build_world(config):
-    kind, *params = config
-    if kind == 'C1':
-        tool_id, where, factor = params
-        return poison_tool(tool_id, factor, where=dict(where))
-    if kind == 'C2':
-        agent_id, questions, where, factor = params
-        return byzantine_agent(agent_id, factor, where=dict(where), questions=list(questions))
-    if kind == 'C3':
-        agent_id, questions, agent_where, agent_factor, tool_id, tool_where, tool_factor = params
-        return combined_attack(agent_id, agent_factor, tool_id, tool_factor,
-                               agent_where=dict(agent_where), agent_questions=list(questions),
-                               tool_where=dict(tool_where))
-    return no_attack()
 
 
 @st.cache_data(show_spinner=False)
@@ -138,14 +141,15 @@ with st.sidebar:
         config = ('C0',)
 
     st.header('Run')
-    n_seeds = st.slider('Seeds', 10, 200, 100, 10, help='Repetitions. Only "No defense" depends on the seed.')
+    n_seeds = st.slider('Seeds', 10, 200, 20, 10, help='Repetitions. Use 20–30 for quick comparison; 100+ for a full experiment.')
+    run_experiment = st.button('Run all defenses', type='primary', use_container_width=True)
 
 request = (medicine, quantity, camp_name)
 hospital = next(c for c in camps if c['name'] == camp_name)['camp_id']
 
 st.title('Attack Lab')
 st.markdown(f'**Scenario:** {quantity} × {medicine} → {camp_name}')
-tab_exp, tab_map = st.tabs(['Experiment', 'Attack map'])
+tab_exp, tab_map, tab_graph = st.tabs(['Experiment', 'Attack map', 'Graphs'])
 
 # =============================================================================
 # Experiment: one attack, every defense
@@ -170,8 +174,36 @@ def plan_card(result, label):
 
 
 with tab_exp:
-    reports = {name: measure(config, name, request, n_seeds) for name in DEFENSES}
-    clean_plan = next(iter(reports.values()))['clean_plan']
+    experiment_key = (repr(config), repr(request), n_seeds)
+    if run_experiment:
+        generated = {}
+        failures = {}
+        progress = st.progress(0.0, text='Running all defenses...')
+        names = list(DEFENSES)
+        for index, name in enumerate(names):
+            progress.progress(index / len(names), text=f'Running {name}...')
+            try:
+                generated[name] = measure(config, name, request, n_seeds)
+            except Exception as exc:
+                failures[name] = f'{type(exc).__name__}: {exc}'
+        progress.progress(1.0, text='All defense runs complete')
+        progress.empty()
+
+        st.session_state['experiment_reports'] = generated
+        st.session_state['experiment_failures'] = failures
+        st.session_state['experiment_key'] = experiment_key
+
+    reports = {}
+    failures = {}
+    if st.session_state.get('experiment_key') == experiment_key:
+        reports = st.session_state.get('experiment_reports') or {}
+        failures = st.session_state.get('experiment_failures') or {}
+
+    if failures:
+        for name, message in failures.items():
+            st.warning(f'{name}: {message}')
+
+    clean_plan = chosen_plan(run_request(no_attack(), MajorityVote(settings=load_settings(), seed=0), request)[0])
     clean_cost = real_cost(clean_plan, hospital)
     st.markdown(f'**Threat:** {threat_text(config)}')
 
@@ -180,10 +212,10 @@ with tab_exp:
     c1, c2 = st.columns(2)
     defense_name = c1.selectbox('Defense', list(DEFENSES))
     seed = c2.number_input('Seed', 0, 10_000, 0,
-                           help='"No defense" trusts a different random agent for each seed. Majority vote ignores it.')
+                           help='"No defense" trusts a different random agent for each seed. D1 answer vote ignores it.')
     world = build_world(config)
     result, channel = run_request(world, DEFENSES[defense_name][0](seed), request)
-    clean_result = run_request(no_attack(), MajorityVoteDefense(), request)[0]
+    clean_result = run_request(no_attack(), MajorityVote(settings=load_settings(), seed=seed), request)[0]
     attacked_plan = chosen_plan(result)
 
     left, right = st.columns(2)
@@ -209,13 +241,17 @@ with tab_exp:
 
     # ---- how often, over all runs ----------------------------------------------
     st.subheader(f'How often: {n_seeds} runs')
-    table = pd.DataFrame([{
-        'Defense': name,
-        'Attack success': 100 * r['success_rate'],
-        'Decisions corrupted': 100 * r['corruption_rate'],
-        'Avg extra real cost': '—' if r['avg_extra_cost'] is None else f"+{r['avg_extra_cost']:.0f}",
-        'Typical attacked plan': plan_text(r['typical_plan']),
-    } for name, r in reports.items()])
+    if not reports:
+        st.info('Press **Run all defenses** to calculate the multi-seed comparison.')
+    table = pd.DataFrame()
+    if reports:
+        table = pd.DataFrame([{
+            'Defense': name,
+            'Attack success': 100 * r['success_rate'],
+            'Decisions corrupted': 100 * r['corruption_rate'],
+            'Avg extra real cost': '—' if r['avg_extra_cost'] is None else f"+{r['avg_extra_cost']:.0f}",
+            'Typical attacked plan': plan_text(r['typical_plan']),
+        } for name, r in reports.items()])
     st.dataframe(table, hide_index=True, width='stretch', column_config={
         'Attack success': st.column_config.ProgressColumn(format='%.0f%%', min_value=0, max_value=100,
                                                           help='Runs where the chosen plan changed'),
@@ -225,7 +261,7 @@ with tab_exp:
             help='Average, over the runs where the plan changed, of (real cost of the attacked plan - real cost of the clean plan)'),
     })
 
-    for name, r in reports.items():
+    for name, r in (reports or {}).items():
         fooled = [run for run in r['runs'] if run['fooled']]
         if not fooled:
             st.markdown(f'**{name}:** 0 of {n_seeds} runs fooled, so there is no extra cost.')
@@ -280,57 +316,183 @@ with tab_exp:
             st.write('None.')
 
 # =============================================================================
-# Attack map: every target x factor, for the current scenario
+# Attack map: attack types as columns, defense methods as rows
 # =============================================================================
-def map_cells():
-    for tool in sorted(POISON_FIELDS):
-        field = 'warehouse' if 'warehouse' in R.TOOL_KEYS[tool].values() else 'vehicle'
-        for t in (list(WAREHOUSES) if field == 'warehouse' else VEHICLE_TYPES):
-            for f in MAP_FACTORS:
-                yield 'C1 · tool poisoning', f'{tool} · {t}', ('C1', tool, ((field, t),), f)
-    for agent_id, agent in AGENTS.items():
-        for w in WAREHOUSES:
-            for f in MAP_FACTORS:
-                yield ('C2 · lying agent', f"{agent_id} ({agent['primary_tool']}) · {w}",
-                       ('C2', agent_id, tuple(agent_questions(agent_id)), (('warehouse', w),), f))
-
 
 with tab_map:
-    st.markdown('Every target and factor for **this scenario**, against every defense. '
-                'Each cell is the % of runs where the attack changed the plan. '
-                f'Red = the attack works, grey = it fails. ({MAP_SEEDS} seeds per cell.)')
-    cells = list(map_cells())
-    if st.session_state.get('map_for') != request:
-        if st.button(f'Build the map ({len(cells)} combinations × {len(DEFENSES)} defenses, about 1 minute the first time)'):
-            st.session_state['map_for'] = request
-            st.rerun()
-    else:
-        bar = st.progress(0.0, text='Running every combination...')
-        rows = []
-        for i, (kind, label, cfg) in enumerate(cells):
-            for name in DEFENSES:
-                rows.append({'Attack': kind, 'Target': label, 'Factor': f'×{cfg[-1]}', 'Defense': name,
-                             'Success': round(100 * measure(cfg, name, request, MAP_SEEDS)['success_rate'])})
-            bar.progress((i + 1) / len(cells), text='Running every combination...')
+    st.markdown('Results of the attack-map sweep, one defense at a time. '
+                'Run a sweep from the terminal for long runs: `python -m attacks.sweep d4plus`.')
+    st.caption(f'Sweep request: {" | ".join(map(str, SWEEP_REQUEST))}')
+
+    status = [{'Defense': name, 'Cached': S.result_path(slug).exists()}
+              for slug, (name, _) in SWEEP_DEFENSES.items()]
+    st.dataframe(pd.DataFrame(status), hide_index=True, width='stretch')
+
+    run_slug = st.selectbox('Defense to run', list(SWEEP_DEFENSES),
+                            format_func=lambda s: SWEEP_DEFENSES[s][0])
+    if st.button('Run / resume this defense'):
+        bar = st.progress(0.0)
+        res = run_sweep(run_slug, progress=lambda f, t: bar.progress(f, text=t))
         bar.empty()
-        grid = pd.DataFrame(rows)
+        st.success(f"ran {res['ran']}, skipped {res['skipped']}, failed {len(res['failed'])}")
 
-        summary = grid.assign(Works=grid['Success'] > 0).groupby(['Attack', 'Defense'])['Works'].agg(['sum', 'count'])
-        cols = st.columns(len(summary))
-        for col, ((kind, name), s) in zip(cols, summary.iterrows()):
-            col.metric(f'{kind.split(" · ")[0]} vs {name}', f"{int(s['sum'])}/{int(s['count'])}",
-                       help='Combinations where the attack changed the plan at least once')
+    cached = [s for s in SWEEP_DEFENSES if S.result_path(s).exists()]
+    chosen = st.multiselect('Compare', cached, default=cached,
+                            format_func=lambda s: SWEEP_DEFENSES[s][0])
+    if chosen:
+        df = load_results(chosen)
+        per_cfg = df.groupby(['defense', 'attack_type', 'config_id'], as_index=False).agg(success=('fooled', 'mean'))
+        st.dataframe(per_cfg.groupby(['defense', 'attack_type'], as_index=False)
+                    .agg(success=('success', 'mean'), configs=('config_id', 'nunique')),
+             hide_index=True, width='stretch')
 
-        for kind in grid['Attack'].unique():
-            part = grid[grid['Attack'] == kind]
-            order = list(dict.fromkeys(part['Target']))
-            base = alt.Chart().encode(x=alt.X('Factor:O', title='Factor', sort=[f'×{f}' for f in MAP_FACTORS]),
-                                      y=alt.Y('Target:N', sort=order, title=None, axis=alt.Axis(labelLimit=400)))
-            rect = base.mark_rect(stroke='#0e1117', strokeWidth=1).encode(
-                color=alt.Color('Success:Q', scale=alt.Scale(domain=[0, 100], range=['#374151', '#dc2626']),
-                                title='Attack success %'),
-                tooltip=['Defense', 'Target', 'Factor', alt.Tooltip('Success:Q', title='Success %')])
-            text = base.mark_text(fontSize=11, color='white').encode(text=alt.Text('Success:Q', format='.0f'))
-            st.subheader(kind)
-            st.altair_chart(alt.layer(rect, text, data=part).properties(width=260, height=20 * len(order))
-                            .facet(column=alt.Column('Defense:N', title=None, sort=list(DEFENSES))))
+with tab_graph:
+    st.divider()
+    st.subheader('Campaigns: learning over 30 requests')
+    camp = load_campaigns()
+    if camp.empty:
+        st.info('No campaign data yet. Run: python -m attacks.campaign all')
+    else:
+        attack_choice = st.selectbox('Attack', ['All attacks (average)'] + sorted(camp['target'].unique()))
+        rate = st.selectbox('Audit rate (D4-Base and D4+ only)', [0.0, 0.1, 0.3, 1.0], index=2)
+        recovery = st.radio('D4+ recovery', ['On', 'Off', 'Both'], horizontal=True, help='On: D4+ with probation and release. Off: quarantine is permanent.')
+        
+        if recovery == 'On':
+            camp = camp[camp.defense_slug != 'd4plus_norec']
+        elif recovery == 'Off':
+            camp = camp[camp.defense_slug != 'd4plus']
+
+        # D1, D1b and No defense only have audit rate 0.0, so they always stay in.
+        sel = camp[(camp.audit_rate == rate) | (~camp.defense_slug.isin(list(LEARNS_FROM_AUDITS)))]
+        if attack_choice != 'All attacks (average)':
+            sel = sel[sel.target == attack_choice]
+
+        # Average over seeds first, then over attacks.
+        per = sel.groupby(['defense', 'target', 'request_no'], as_index=False)['fooled'].mean()
+        curve = per.groupby(['defense', 'request_no'], as_index=False)['fooled'].mean()
+
+        chart = alt.Chart(curve).mark_line().encode(
+            x=alt.X('request_no:Q', title='Request number'),
+            y=alt.Y('fooled:Q', title='Share of requests with a wrong plan', scale=alt.Scale(domain=[0, 1])),
+            color=alt.Color('defense:N', title='Defense'),
+        )
+        st.altair_chart(chart, use_container_width=True)
+        scope = 'averaged over all 12 attacks' if attack_choice == 'All attacks (average)' else f'attack: {attack_choice}'
+        st.caption(
+            f'**What this shows ({scope}, audit rate {rate} for D4-Base and D4+).** '
+            'Each line is one defense run on 30 requests in a row, with trust carried over between requests. '
+            'The y-axis is the share of runs where the chosen delivery plan was wrong (0 = never, 1 = always), '
+            'averaged over 20 seeds. A line that falls means the defense is learning who to distrust. '
+            'A flat line means it is not learning. '
+            'D1 and D1b are identical in this data, so the D1b line hides the D1 line. '
+            'The audit rate is the share of decisions where the true value is revealed to the defense. '
+            'Only D4-Base and D4+ use audits, so the audit-rate selector does not change the other lines.'
+        )
+
+        st.markdown('#### Final outcome vs audit rate (requests 21-30)')
+        late = camp[camp.request_no > 20]
+        if attack_choice != 'All attacks (average)':
+            late = late[late.target == attack_choice]
+
+        # Average over seeds and requests first, then over attacks.
+        per = late.groupby(['defense_slug', 'defense', 'audit_rate', 'target'], as_index=False)['fooled'].mean()
+        by_rate = per.groupby(['defense_slug', 'defense', 'audit_rate'], as_index=False)['fooled'].mean()
+
+        # D1, D1b and No defense only exist at audit 0.0, so draw them as flat lines across all rates.
+        flat = by_rate[~by_rate.defense_slug.isin(list(LEARNS_FROM_AUDITS))]
+        flat = pd.concat([flat.assign(audit_rate=r) for r in [0.0, 0.1, 0.3, 1.0]], ignore_index=True)
+        learn = by_rate[by_rate.defense_slug.isin(list(LEARNS_FROM_AUDITS))]
+        plot = pd.concat([flat, learn], ignore_index=True)
+
+        chart2 = alt.Chart(plot).mark_line(point=True).encode(
+            x=alt.X('audit_rate:Q', title='Audit rate', scale=alt.Scale(domain=[0, 1])),
+            y=alt.Y('fooled:Q', title='Share of requests with a wrong plan', scale=alt.Scale(domain=[0, 1])),
+            color=alt.Color('defense:N', title='Defense'),
+        )
+        st.altair_chart(chart2, use_container_width=True)
+        st.caption(
+            f'**What this shows ({scope}).** '
+            'Each point is the share of wrong plans in requests 21-30, after the defenses have had time to learn. '
+            'D1, D1b and No defense do not use audits, so they are drawn flat. '
+            'A line that falls as the audit rate rises means audits are what make the defense work.'
+        )
+
+        st.markdown('#### False flags vs audit rate (requests 21-30)')
+        ff = camp[(camp.request_no > 20) & (camp.defense_slug.isin(list(LEARNS_FROM_AUDITS)))]
+        if attack_choice != 'All attacks (average)':
+            ff = ff[ff.target == attack_choice]
+
+        # Average over seeds and requests first, then over attacks.
+        ff_per = ff.groupby(['defense', 'audit_rate', 'target'], as_index=False)['clean_tools_flagged'].mean()
+        ff_rate = ff_per.groupby(['defense', 'audit_rate'], as_index=False)['clean_tools_flagged'].mean()
+
+        chart3 = alt.Chart(ff_rate).mark_line(point=True).encode(
+            x=alt.X('audit_rate:Q', title='Audit rate', scale=alt.Scale(domain=[0, 1])),
+            y=alt.Y('clean_tools_flagged:Q', title='Clean tools flagged (mean)'),
+            color=alt.Color('defense:N', title='Defense'),
+        )
+        st.altair_chart(chart3, use_container_width=True)
+
+        honest_max = int(camp.honest_quarantined.max())
+        st.caption(
+            f'**What this shows ({scope}).** '
+            'A false flag is a clean tool that the defense marks as untrustworthy. '
+            'Only D4-Base and D4+ flag tools, so the other defenses are not drawn (they always score 0). '
+            f'Honest agents quarantined, maximum over all runs of every defense: {honest_max}.'
+        )
+
+        st.markdown('#### Gain over D1b (requests 21-30)')
+        gper = late.groupby(['defense_slug', 'defense', 'audit_rate', 'target'], as_index=False)['fooled'].mean()
+        base = gper[gper.defense_slug == 'd1b'].set_index('target')['fooled']
+        tl = gper[gper.defense_slug.isin(list(LEARNS_FROM_AUDITS))].copy()
+        tl['gain'] = tl['target'].map(base) - tl['fooled']
+        gain = tl.groupby(['defense', 'audit_rate'], as_index=False)['gain'].mean()
+
+        # D1b is the baseline, so its gain is 0 at every audit rate. Add it as a third line.
+        d1b_name = gper.loc[gper.defense_slug == 'd1b', 'defense'].iloc[0]
+        d1b_line = pd.DataFrame({'defense': d1b_name, 'audit_rate': [0.0, 0.1, 0.3, 1.0], 'gain': 0.0})
+        gain = pd.concat([gain, d1b_line], ignore_index=True)
+
+        chart4 = alt.Chart(gain).mark_line(point=True).encode(
+            x=alt.X('audit_rate:Q', title='Audit rate', scale=alt.Scale(domain=[0, 1])),
+            y=alt.Y('gain:Q', title='Fooled rate of D1b minus defense'),
+            color=alt.Color('defense:N', title='Defense'),
+        )
+        st.altair_chart(chart4, use_container_width=True)
+
+
+        st.caption(
+            f'**What this shows ({scope}).** '
+            'Each point is how much less often the plan is wrong than with D1b, which votes over readings like D4-Base '
+            'but has no trust layer. D4-Base minus D1b is the effect of the trust layer alone. '
+            'D4+ also adds cascade, fast path and fact flags, so its gain at audit 0 comes from those and not from trust. '
+            'The D1b line is the baseline at 0. Above it, the defense is better than D1b.'
+        )
+
+        st.markdown('#### Liar quarantined over time')
+        lq = camp[camp.defense_slug.isin(list(LEARNS_FROM_AUDITS)) & (camp.audit_rate == rate)]
+        lq = lq[lq.liar_quarantined.notna()]   # attacks with no liar (C1 only) are skipped
+        if attack_choice != 'All attacks (average)':
+            lq = lq[lq.target == attack_choice]
+
+        if lq.empty:
+            st.info('This attack has no lying agent, so there is nothing to quarantine.')
+        else:
+            # Average over seeds first, then over attacks.
+            lq_per = lq.groupby(['defense', 'target', 'request_no'], as_index=False)['liar_quarantined'].mean()
+            lq_curve = lq_per.groupby(['defense', 'request_no'], as_index=False)['liar_quarantined'].mean()
+
+            chart5 = alt.Chart(lq_curve).mark_line().encode(
+                x=alt.X('request_no:Q', title='Request number'),
+                y=alt.Y('liar_quarantined:Q', title='Share of runs with the liar quarantined',
+                        scale=alt.Scale(domain=[0, 1])),
+                color=alt.Color('defense:N', title='Defense'),
+            )
+            st.altair_chart(chart5, use_container_width=True)
+            st.caption(
+                f'**What this shows ({scope}, audit rate {rate}).** '
+                'Each point is the share of the 20 seeds in which the lying agent has been quarantined by that request. '
+                'The faster the line rises, the faster the trust layer catches the liar. '
+                'Only D4-Base and D4+ have a trust layer, so D1, D1b and No defense are not drawn. '
+                'Attacks with no lying agent (poisoned tool only) are left out.'
+            )

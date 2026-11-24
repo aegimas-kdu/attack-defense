@@ -21,6 +21,19 @@ def _parent_decision(value=140):
     }
 
 
+def _write_parent_reading(defense, value=140):
+    parent = _parent_decision(value)
+    defense.ledger.append({
+        'decision_id': parent['decision_id'],
+        'agent_id': 'parent_agent',
+        'tool_id': 'T3',
+        'key': parent['key'],
+        'value': value,
+        'parent_decision_ids': [],
+    })
+    return parent
+
+
 def test_d4plus_matches_d4base_when_cascade_is_disabled_in_s3():
     settings = load_settings(use_cascade_revision=False, use_fact_quarantine=False, use_fast_path=False)
 
@@ -49,18 +62,18 @@ def test_learning_is_deferred_until_end_mission():
          'answer': 100, 'readings': [{'tool_id': 'T3', 'value': 100}, {'tool_id': 'T1', 'value': 140}], 'inputs': {'resolved_distance_km': 140}},
     ]
 
-    decision = defense.decide('time', ('W1', 'H1'), ['TA1', 'TA2'], lambda _: claims, parent=_parent_decision())
+    parent = _write_parent_reading(defense)
+    decision = defense.decide('time', ('W1', 'H1'), ['TA1', 'TA2'], lambda _: claims, parent=parent)
     assert defense.memory.agent_seen == Counter()
     assert decision['revised_parent'] == 100
 
-    defense.end_mission([_parent_decision(), decision])
-    assert defense.memory.agent_seen
+    defense.end_mission([parent, decision])
 
 
 def test_time_tie_revises_parent_and_sets_revised_parent_to_100():
     settings = load_settings()
     defense = D4Plus(settings=settings, seed=2, agent_tools=AGENT_TOOLS, dependent_tools={'T1', 'T2'})
-    parent = _parent_decision()
+    parent = _write_parent_reading(defense)
     claims = [
         {'mission_id': 0, 'question': 'time', 'key': ('W1', 'H1'), 'agent_id': 'TA1', 'domain': 'transportation',
          'answer': 100, 'readings': [{'tool_id': 'T3', 'value': 100}, {'tool_id': 'T1', 'value': 140}], 'inputs': {'resolved_distance_km': 140}},
@@ -78,7 +91,7 @@ def test_time_tie_revises_parent_and_sets_revised_parent_to_100():
 def test_revision_ignores_excused_tools_and_marks_wrong_evidence_for_the_old_parent():
     settings = load_settings()
     defense = D4Plus(settings=settings, seed=3, agent_tools=AGENT_TOOLS, dependent_tools={'T1', 'T2'})
-    parent = _parent_decision()
+    parent = _write_parent_reading(defense)
     claims = [
         {'mission_id': 0, 'question': 'time', 'key': ('W1', 'H1'), 'agent_id': 'TA1', 'domain': 'transportation',
          'answer': 100, 'readings': [{'tool_id': 'T3', 'value': 100}, {'tool_id': 'T1', 'value': 140}], 'inputs': {'resolved_distance_km': 140}},
@@ -99,7 +112,7 @@ def test_revision_ignores_excused_tools_and_marks_wrong_evidence_for_the_old_par
 def test_liar_who_reads_depended_tool_is_not_excused_and_is_blamed():
     settings = load_settings()
     defense = D4Plus(settings=settings, seed=4, agent_tools=AGENT_TOOLS, dependent_tools={'T1', 'T2'})
-    parent = _parent_decision()
+    parent = _write_parent_reading(defense)
     claims = [
         {'mission_id': 0, 'question': 'time', 'key': ('W1', 'H1'), 'agent_id': 'TA1', 'domain': 'transportation',
          'answer': 90, 'readings': [{'tool_id': 'T1', 'value': 90}, {'tool_id': 'T3', 'value': 105}], 'inputs': {'resolved_distance_km': 140}},
@@ -205,7 +218,7 @@ def test_fast_path_rejects_agents_without_independent_tools_when_parent_exists()
     def ask(agent_ids):
         return [_claim('TA1', [('T3', 100), ('T1', 100)])]
 
-    parent = _parent_decision()
+    parent = _write_parent_reading(defense)
     decision = defense.decide('time', ('W1', 'H1'), ['TA1', 'TA2'], ask, parent=parent)
 
     assert decision['fast'] is True

@@ -18,9 +18,17 @@ def plurality(votes, rng):
     return (value, top, tied)
 
 
+def _key_part(key):
+    if isinstance(key, dict):
+        return '|'.join(f'{k}={v}' for k, v in sorted(key.items()))
+    if isinstance(key, (list, tuple)):
+        return '|'.join(map(str, key))
+    return str(key)
+
+
 def make_decision(question, key, claims, value, support, tied, candidates):
     mission = claims[0]['mission_id'] if claims else None
-    decision_id = f'{mission}:{question}' if mission is not None else f'None:{question}'
+    decision_id = f'{mission}:{question}:{_key_part(key)}'
     return {
         'decision_id': decision_id,
         'question': question,
@@ -63,6 +71,10 @@ class D4Base(Defense):
         super().__init__(settings=settings, seed=seed)
         self.memory = TrustMemory(settings)
         self.ledger = ledger if ledger is not None else FakeLedger()
+        self._audit_log = {}      # decision_id -> what we need to audit it later
+        self._audit_truth = {}    # decision_id -> true value, once audited
+        self._learned = {}        # decision_id -> verdict we already learned from
+        self.dependent_tools = frozenset()
 
     def _usable_votes(self, claims):
         votes = Counter()
@@ -105,8 +117,10 @@ class D4Base(Defense):
         value, support, tied = plurality(votes, self.rng)
         decision = make_decision(question, key, claims, value, support, tied, votes)
         ids = self._write_ledger(decision, claims, parent)
+        self._remember(decision, key, claims, ids, parent)
 
         if support >= self.settings.support_needed:
+            self._learned[decision['decision_id']] = value
             evidence = question_evidence(claims, value)
             self.memory.record(evidence)
             self._set_agreement(ids, value)
@@ -116,8 +130,36 @@ class D4Base(Defense):
     def end_mission(self, decisions):
         pass
 
+    def _remember(self, decision, key, claims, ids, parent):
+        self._audit_log[decision['decision_id']] = {
+            'claims': claims, 'key': key, 'ids': ids,
+            'parent_id': parent['decision_id'] if parent else None,
+        }
+
+    def _audit_excused(self, rec):
+        """Dependent tools are excused when the distance fed into this question was wrong."""
+        parent_truth = self._audit_truth.get(rec['parent_id'])
+        if parent_truth is None or not self.dependent_tools:
+            return frozenset()
+        wrong_input = any(
+            c['inputs'].get('resolved_distance_km') not in (None, parent_truth)
+            for c in rec['claims'])
+        return self.dependent_tools if wrong_input else frozenset()
+
     def learn_audit(self, decision_id, true_value):
-        pass
+        """The evaluator reveals the true value of one decision. Returns False if ignored."""
+        rec = self._audit_log.get(decision_id)
+        if rec is None or decision_id in self._audit_truth:
+            return False
+        self._audit_truth[decision_id] = true_value
+        excused = self._audit_excused(rec)
+        for entry_id, value, tool_id in rec['ids']:
+            correct = value == true_value
+            self.ledger.set_outcome(entry_id, audit_correct=correct,
+                                    excused=(tool_id in excused and not correct))
+        if self._learned.get(decision_id) != true_value:   # skip if already learned correctly
+            self.memory.record(question_evidence(rec['claims'], true_value, excused), key=rec['key'])
+        return True
 
     def get_trust(self, entity_id):
         if entity_id in self.memory.agent_seen:
@@ -139,11 +181,12 @@ class D4Base(Defense):
 
 
 class D4Plus(D4Base):
-    def __init__(self, settings, seed, ledger=None, agent_tools=None, dependent_tools=frozenset()):
+    def __init__(self, settings, seed, ledger=None, agent_tools=None, dependent_tools=frozenset(), vehicle_speeds=None):
         super().__init__(settings=settings, seed=seed, ledger=ledger)
         self.memory = TrustMemory(settings, whole_tool_quarantine=not settings.use_fact_quarantine)
         self.agent_tools = {} if agent_tools is None else dict(agent_tools)
         self.dependent_tools = frozenset(dependent_tools)
+        self.vehicle_speeds = dict(vehicle_speeds or {})
         self.pending = {}
         self.revisions = {}
         self.excused = {}
@@ -200,6 +243,10 @@ class D4Plus(D4Base):
                         break
         return fast_ids
 
+    def _speed(self, key):
+        vehicle = key.get('vehicle') if isinstance(key, dict) else None
+        return self.vehicle_speeds.get(vehicle, 60)   # 60 = toy world
+
     def decide(self, question, key, agents, ask, parent=None):
         claims = None
         if self.settings.use_fast_path:
@@ -218,6 +265,7 @@ class D4Plus(D4Base):
                     decision['fast'] = True
                     decision['fast_agent'] = best_agent
                     ids = self._write_ledger(decision, claims, parent)
+                    self._remember(decision, key, claims, ids, parent)
                     fast_ids = self._fast_ids_for_agent(best_agent, claims, ids)
                     self.pending[decision['decision_id']] = {
                         'claims': claims,
@@ -244,6 +292,7 @@ class D4Plus(D4Base):
         decision['fast'] = False
         decision['fast_agent'] = None
         ids = self._write_ledger(decision, claims, parent)
+        self._remember(decision, key, claims, ids, parent)
         self.pending[decision['decision_id']] = (claims, ids)
 
         if self.settings.use_cascade_revision and parent is not None:
@@ -258,7 +307,7 @@ class D4Plus(D4Base):
                         continue
                     independent.append(reading['value'])
 
-            result = cascade_check(parent, independent)
+            result = cascade_check(parent, independent, self._speed(key))
             if result is not None:
                 decision['value'] = result['value']
                 decision['support'] = result['support']
@@ -266,7 +315,7 @@ class D4Plus(D4Base):
                 decision['revised_parent'] = result['revised_parent']
                 self.revisions[parent['decision_id']] = result['revised_parent']
                 self.excused[decision['decision_id']] = excused_tools(
-                    claims, self.dependent_tools, parent['value']
+                    claims, self.dependent_tools, parent['value'], self._speed(key)
                 )
 
         return decision
@@ -308,14 +357,15 @@ class D4Plus(D4Base):
                 continue
 
             learn = decision['support'] >= self.settings.support_needed or decision_id in self.revisions
+
             if learn:
+                self._learned[decision_id] = verdict
                 evidence = question_evidence(claims, verdict, excused)
                 self.memory.record(evidence, key=decision['key'])
-                for entry_id, value, tool_id in ids:
+                for entry_id, value, _ in ids:
                     self.ledger.set_outcome(
                         entry_id,
                         agreed=(value == verdict),
-                        excused=(tool_id in excused),
                     )
 
                 for claim in claims:
