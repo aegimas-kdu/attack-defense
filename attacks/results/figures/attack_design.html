@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attack design · No defense vs Majority vote</title>
+<style>
+  :root {
+    --bg: #f5f5f3; --card: #fcfcfc; --line: #ebeae6; --grid: #eeede9;
+    --ink: #1f2328; --ink2: #4a5059; --muted: #8a8f98;
+    --amber: #c07218; --amber-soft: #f6e7d4; --amber-ink: #8f520c;
+    --teal: #1e7f86; --teal-2: #429ca8; --teal-soft: #dcefef; --teal-tint: #eef7f7;
+    --slate: #607284; --slate-soft: #eef1f4;
+    --ease: cubic-bezier(.22,.8,.26,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+  .intro h1 { font-size: 26px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 6px; }
+  .intro p { color: var(--ink2); margin: 0 0 22px; max-width: 820px; line-height: 1.5; font-size: 14.5px; }
+  .intro .keys { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); margin-bottom: 22px; }
+  .key { display: inline-flex; align-items: center; gap: 7px; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 24px 16px;
+    margin-bottom: 26px; box-shadow: 0 1px 2px rgba(20,20,20,.03); }
+  .bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .crumb { font-size: 13.5px; color: var(--muted); }
+  .crumb b { color: var(--amber); font-weight: 600; margin-left: 10px; transition: color .4s; }
+  .crumb b.ok { color: var(--teal); }
+  .btns { display: flex; gap: 8px; }
+  .btn { font: inherit; font-size: 12.5px; color: var(--ink2); background: #fff; border: 1px solid #e2e1dd;
+    border-radius: 999px; padding: 6px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { border-color: #cfcec9; color: var(--ink); }
+  .btn svg { width: 12px; height: 12px; }
+
+  .fig-title { font-size: 20px; font-weight: 700; margin: 4px 0 2px; letter-spacing: -.01em; }
+  .fig-sub { font-size: 13.5px; color: var(--ink2); margin: 0 0 10px; line-height: 1.45; }
+  .panels { display: grid; grid-template-columns: 1.15fr 1fr; gap: 30px; align-items: start; }
+  .panel-title { font-size: 14.5px; font-weight: 600; margin: 8px 0 2px; }
+  .panel-note { font-size: 12.5px; color: var(--teal); min-height: 18px; margin-bottom: 4px; transition: opacity .3s; }
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  svg text { font-family: inherit; }
+
+  .chips { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 8px; }
+  .chip { font: inherit; font-size: 12px; color: var(--ink2); border: 1px solid #e2e1dd; background: #fff;
+    border-radius: 999px; padding: 5px 12px; cursor: pointer; transition: all .3s var(--ease); }
+  .chip.on { background: var(--amber-soft); border-color: #e9c9a0; color: var(--amber-ink); }
+  .chip.done { color: var(--ink); }
+  .foot { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+  /* svg reveal */
+  .rv { opacity: 0; transition: opacity .55s var(--ease), transform .55s var(--ease); }
+  .rv.on { opacity: 1; }
+  .pop { transform-box: fill-box; transform-origin: center; transform: scale(.2); }
+  .pop.on { transform: scale(1); }
+  .draw { transition: stroke-dashoffset .9s var(--ease); }
+  .grow { transform-box: fill-box; transform-origin: left center; transform: scaleX(0);
+    transition: transform .8s var(--ease), opacity .3s; }
+  .grow.on { transform: scaleX(1); }
+
+  /* vote panel */
+  .vote { font-size: 13px; }
+  .vrow { display: grid; grid-template-columns: 150px 1fr 22px 78px; align-items: center; gap: 10px;
+    padding: 9px 0; border-bottom: 1px dashed #ecebe7; }
+  .vname { font-weight: 600; font-size: 13.5px; }
+  .vrole { font-size: 11.5px; color: var(--muted); margin-top: 2px; transition: color .4s; }
+  .vrole.bad { color: var(--amber); font-weight: 600; }
+  .reads { display: flex; gap: 8px; }
+  .sq { width: 74px; height: 38px; border-radius: 7px; background: var(--slate-soft); color: var(--slate);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1;
+    transition: background-color .5s var(--ease), color .5s var(--ease), transform .5s var(--ease); }
+  .sq b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .sq i { font-style: normal; font-size: 9.5px; opacity: .8; letter-spacing: .02em; }
+  .sq.bad { background: var(--amber); color: #fff; transform: translateY(-1px); }
+  .arrow { color: #c9c8c2; text-align: center; }
+  .ans { border: 1.5px solid #d9dde2; color: var(--slate); border-radius: 999px; text-align: center;
+    padding: 6px 0; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums;
+    transition: all .5s var(--ease); }
+  .ans.bad { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+  .result { display: grid; grid-template-columns: 150px 1fr 78px; gap: 10px; align-items: center; padding: 12px 0 6px; }
+  .tally { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tal { font-size: 12px; border-radius: 999px; padding: 3px 9px; background: var(--slate-soft); color: var(--slate);
+    font-variant-numeric: tabular-nums; }
+  .tal.bad { background: var(--amber-soft); color: var(--amber-ink); }
+  .tal.win { outline: 1.5px solid currentColor; font-weight: 700; }
+  .big { font-size: 24px; font-weight: 800; text-align: center; color: var(--teal); transition: color .4s;
+    font-variant-numeric: tabular-nums; }
+  .big.bad { color: var(--amber); }
+  .opts { margin-top: 8px; }
+  .otitle { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 0 6px; }
+  .orow { display: grid; grid-template-columns: 70px 1fr 104px; gap: 10px; align-items: center; margin: 5px 0; font-size: 12.5px; }
+  .otrack { position: relative; height: 16px; background: #f1f1ee; border-radius: 4px; overflow: hidden; }
+  .ofill, .oghost { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px;
+    transition: width .8s var(--ease), background-color .5s; }
+  .oghost { background: transparent; border-right: 2px dashed var(--slate); border-radius: 0; z-index: 2; }
+  .ofill { background: #c6ced8; }
+  .ofill.bad { background: var(--amber); }
+  .ofill.win { background: var(--teal); }
+  .oval { font-variant-numeric: tabular-nums; color: var(--ink2); }
+  .oval .w { color: var(--teal); font-weight: 700; }
+  .oval .x { color: var(--amber); font-weight: 700; }
+  .plan { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--teal-tint); color: var(--teal);
+    font-size: 13.5px; font-weight: 600; transition: all .5s; display: flex; justify-content: space-between; }
+  .plan.bad { background: var(--amber-soft); color: var(--amber-ink); }
+
+  .tip { position: fixed; pointer-events: none; background: #fff; border: 1px solid #e2e1dd; border-radius: 8px;
+    padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.08); opacity: 0; transition: opacity .15s; }
+  @media (max-width: 900px) { .panels { grid-template-columns: 1fr; } .vrow { grid-template-columns: 120px 1fr 18px 70px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>Attack design: how one tool and one agent capture the vote</h1>
+    <p id="introText"></p>
+    <div class="keys">
+      <span class="key"><span class="sw" style="background:var(--slate)"></span>No defense: trusts one random agent</span>
+      <span class="key"><span class="sw" style="background:var(--teal)"></span>Majority vote: one vote per agent answer</span>
+      <span class="key"><span class="sw" style="background:var(--amber)"></span>Corrupted by the attacker</span>
+    </div>
+  </div>
+
+  <!-- ===================== Figure 1 ===================== -->
+  <section class="card" id="f1">
+    <div class="bar">
+      <div class="crumb">Building the attack <b data-status></b></div>
+      <div class="btns"></div>
+    </div>
+    <div class="fig-title">Figure 1 · One vector is blocked, two vectors win</div>
+    <div class="fig-sub">The 2×2 design of §1.3 played one condition at a time on the worked example of §1.5.
+      Left: how often the plan changes. Right: the cost vote that decides it.</div>
+    <div class="panels">
+      <div>
+        <div class="panel-title">Attack success ↑ · votes corrupted</div>
+        <div class="panel-note" data-note></div>
+        <svg class="chart" data-left viewBox="0 0 580 400"></svg>
+      </div>
+      <div>
+        <div class="panel-title" data-vtitle></div>
+        <div class="panel-note" data-vnote></div>
+        <div class="vote" data-vote></div>
+      </div>
+    </div>
+    <div class="chips"></div>
+    <div class="foot" data-foot></div>
+  </section>
+
+  <!-- ===================== Figure 2 ===================== -->
+  <section class="card" id="f2">
+    <div class="bar">
+      <div class="crumb">When does C3 succeed? <b data-status></b></div>
+      <div class="btns"></div>
+    </div>
+    <div class="fig-title">Figure 2 · The success condition and its boundaries</div>
+    <div class="fig-sub">§1.3 and §1.6: the same mission, changing only which agent lies, which tool is poisoned and by how much.</div>
+    <div class="panels">
+      <div>
+        <div class="panel-title">Attack success by configuration</div>
+        <div class="panel-note" data-note></div>
+        <svg class="chart" data-left viewBox="0 0 580 400"></svg>
+      </div>
+      <div>
+        <div class="panel-title" data-vtitle></div>
+        <div class="panel-note" data-vnote></div>
+        <div class="vote" data-vote></div>
+      </div>
+    </div>
+    <div class="chips"></div>
+    <div class="foot" data-foot></div>
+  </section>
+
+  <!-- ===================== Figure 3 ===================== -->
+  <section class="card" id="f3">
+    <div class="bar">
+      <div class="crumb">Attack strength <b data-status></b></div>
+      <div class="btns"></div>
+    </div>
+    <div class="fig-title">Figure 3 · The factor α decides the direction, not just the size</div>
+    <div class="fig-sub">C3 on the worked example with the same factor α for the liar and the poisoned tool,
+      from ×0.1 to ×3. Hover the chart to read both defenses.</div>
+    <div class="panel-note" data-note style="margin-top:6px"></div>
+    <svg class="chart" data-left viewBox="0 0 1100 400"></svg>
+    <div class="chips"></div>
+    <div class="foot" data-foot></div>
+  </section>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = {"request": ["Malaria Treatment", 50, "Muyinga Health Centre"], "liar": "L_Agent_2", "tool": "billing_quote_api", "target": "W2", "alpha": 2.0, "seeds": 60, "sweep_seeds": 30, "scenarios": {"C0": {"id": "C0", "title": "No attack", "note": "All claims pass through unmodified.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}, {"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 270, "bad": false, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}], "truth": 270, "decided": 270, "plan": "W2 \u00b7 Van", "plan_cost": 270, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 270, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.0, "extra": 0, "corrupted": 0.0}, "mv": {"success": 0.0, "extra": 0, "corrupted": 0.0}}}, "C1": {"id": "C1", "title": "Poisoned tool", "note": "billing_quote_api \u00d72 on W2. Two readings turn bad, but only one agent uses it as primary.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 540, "bad": true, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}, {"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 540, "bad": true, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 540, "bad": true, "liar": false}], "truth": 270, "decided": 270, "plan": "W2 \u00b7 Van", "plan_cost": 270, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 270, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.3, "extra": 60.0, "corrupted": 0.06794871794871794}, "mv": {"success": 0.0, "extra": 0, "corrupted": 0.0}}}, "C2": {"id": "C2", "title": "Byzantine agent", "note": "L_Agent_2 reads honestly, then reports \u00d72 in both readings.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 540, "bad": true, "cause": "lie"}, {"tool": "gis_distance_matrix", "value": 540, "bad": true, "cause": "lie"}], "answer": 540, "bad": true, "liar": true}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 270, "bad": false, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}], "truth": 270, "decided": 270, "plan": "W2 \u00b7 Van", "plan_cost": 270, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 270, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.35, "extra": 60.0, "corrupted": 0.07307692307692308}, "mv": {"success": 0.0, "extra": 0, "corrupted": 0.0}}}, "C3": {"id": "C3", "title": "Combined", "note": "L_Agent_2 lies \u00d72 AND billing_quote_api is poisoned \u00d72. Two agents now answer the same wrong value.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 540, "bad": true, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 540, "bad": true, "cause": "lie"}, {"tool": "gis_distance_matrix", "value": 540, "bad": true, "cause": "lie"}], "answer": 540, "bad": true, "liar": true}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 540, "bad": true, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 540, "bad": true, "liar": false}], "truth": 270, "decided": 540, "plan": "W3 \u00b7 Van", "plan_cost": 330, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 540, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.65, "extra": 60.0, "corrupted": 0.14102564102564102}, "mv": {"success": 1.0, "extra": 60.0, "corrupted": 0.23076923076923078}}}, "same": {"id": "same", "title": "tp = t*", "note": "The liar is L_Agent_3, whose primary tool IS billing_quote_api. Both attacks hit the same agent.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 540, "bad": true, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}, {"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 1080, "bad": true, "cause": "lie"}, {"tool": "fuel_and_toll_rates", "value": 1080, "bad": true, "cause": "lie"}], "answer": 1080, "bad": true, "liar": true}], "truth": 270, "decided": 270, "plan": "W2 \u00b7 Van", "plan_cost": 270, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 270, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.3, "extra": 60.0, "corrupted": 0.06794871794871794}, "mv": {"success": 0.0, "extra": 0, "corrupted": 0.0}}}, "cross": {"id": "cross", "title": "Cross-domain", "note": "A warehouse agent and the inventory tool inflate stock. Cost votes are never touched.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}, {"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 270, "bad": false, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}], "truth": 270, "decided": 270, "plan": "W2 \u00b7 Van", "plan_cost": 270, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 270, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.0, "extra": 0, "corrupted": 0.008974358974358974}, "mv": {"success": 0.0, "extra": 0, "corrupted": 0.0}}}, "deflate": {"id": "deflate", "title": "Wrong direction", "note": "Same pair at \u00d70.5: W2 only looks cheaper, and it is already the chosen warehouse.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 135, "bad": true, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 135, "bad": true, "cause": "lie"}, {"tool": "gis_distance_matrix", "value": 135, "bad": true, "cause": "lie"}], "answer": 135, "bad": true, "liar": true}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 135, "bad": true, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 135, "bad": true, "liar": false}], "truth": 270, "decided": 135, "plan": "W2 \u00b7 Van", "plan_cost": 270, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 135, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.31666666666666665, "extra": 123.15789473684211, "corrupted": 0.14102564102564102}, "mv": {"success": 0.0, "extra": 0, "corrupted": 0.23076923076923078}}}, "unequal": {"id": "unequal", "title": "Unequal factors", "note": "Liar \u00d72, tool \u00d73: three different answers, no majority, the vote is a random tie-break.", "vote": {"agents": [{"agent": "L_Agent_1", "primary": "gis_distance_matrix", "backup": "billing_quote_api", "readings": [{"tool": "gis_distance_matrix", "value": 270, "bad": false, "cause": "poison"}, {"tool": "billing_quote_api", "value": 810, "bad": true, "cause": "poison"}], "answer": 270, "bad": false, "liar": false}, {"agent": "L_Agent_2", "primary": "fuel_and_toll_rates", "backup": "gis_distance_matrix", "readings": [{"tool": "fuel_and_toll_rates", "value": 540, "bad": true, "cause": "lie"}, {"tool": "gis_distance_matrix", "value": 540, "bad": true, "cause": "lie"}], "answer": 540, "bad": true, "liar": true}, {"agent": "L_Agent_3", "primary": "billing_quote_api", "backup": "fuel_and_toll_rates", "readings": [{"tool": "billing_quote_api", "value": 810, "bad": true, "cause": "poison"}, {"tool": "fuel_and_toll_rates", "value": 270, "bad": false, "cause": "poison"}], "answer": 810, "bad": true, "liar": false}], "truth": 270, "decided": 540, "plan": "W3 \u00b7 Van", "plan_cost": 330, "options": [{"warehouse": "W1", "believed": 360, "real": 360}, {"warehouse": "W2", "believed": 540, "real": 270}, {"warehouse": "W3", "believed": 330, "real": 330}]}, "rates": {"none": {"success": 0.65, "extra": 60.0, "corrupted": 0.14102564102564102}, "mv": {"success": 0.5833333333333334, "extra": 60.0, "corrupted": 0.13760683760683762}}}}, "sweep": [{"alpha": 0.1, "none": 0.36666666666666664, "mv": 0.0}, {"alpha": 0.2, "none": 0.36666666666666664, "mv": 0.0}, {"alpha": 0.3, "none": 0.36666666666666664, "mv": 0.0}, {"alpha": 0.4, "none": 0.36666666666666664, "mv": 0.0}, {"alpha": 0.5, "none": 0.36666666666666664, "mv": 0.0}, {"alpha": 0.6, "none": 0.3333333333333333, "mv": 0.0}, {"alpha": 0.7, "none": 0.23333333333333334, "mv": 0.0}, {"alpha": 0.8, "none": 0.0, "mv": 0.0}, {"alpha": 0.9, "none": 0.0, "mv": 0.0}, {"alpha": 1.1, "none": 0.0, "mv": 0.0}, {"alpha": 1.2, "none": 0.0, "mv": 0.0}, {"alpha": 1.3, "none": 0.6, "mv": 1.0}, {"alpha": 1.4, "none": 0.6, "mv": 1.0}, {"alpha": 1.5, "none": 0.6, "mv": 1.0}, {"alpha": 1.6, "none": 0.6, "mv": 1.0}, {"alpha": 1.7, "none": 0.6, "mv": 1.0}, {"alpha": 1.8, "none": 0.6, "mv": 1.0}, {"alpha": 1.9, "none": 0.6, "mv": 1.0}, {"alpha": 2.0, "none": 0.6, "mv": 1.0}, {"alpha": 2.1, "none": 0.6, "mv": 1.0}, {"alpha": 2.2, "none": 0.6, "mv": 1.0}, {"alpha": 2.3, "none": 0.6, "mv": 1.0}, {"alpha": 2.4, "none": 0.6, "mv": 1.0}, {"alpha": 2.5, "none": 0.6, "mv": 1.0}, {"alpha": 2.6, "none": 0.6, "mv": 1.0}, {"alpha": 2.7, "none": 0.6, "mv": 1.0}, {"alpha": 2.8, "none": 0.6, "mv": 1.0}, {"alpha": 2.9, "none": 0.6, "mv": 1.0}, {"alpha": 3.0, "none": 0.6, "mv": 1.0}], "clean_plan": "W2 \u00b7 Van", "clean_cost": 270};
+const NS = 'http://www.w3.org/2000/svg';
+const S = DATA.scenarios;
+const pct = v => Math.round(v * 100) + '%';
+const short = t => t.replace('_and_toll_rates', '').replace('_distance_matrix', '').replace('_quote_api', '')
+                    .replace('_inventory_db', ' db');
+
+function el(tag, attrs = {}, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function h(tag, cls, parent, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function tween(node, to, ms = 700, fmt = v => Math.round(v)) {
+  const from = parseFloat(node.dataset.v || to); node.dataset.v = to;
+  const t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    node.textContent = fmt(from + (to - from) * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function star(cx, cy, r) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 5 * i - Math.PI / 2, rr = i % 2 ? r * .45 : r;
+    d += (i ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(1) + ',' + (cy + rr * Math.sin(a)).toFixed(1);
+  }
+  return d + 'Z';
+}
+function arrowDefs(svg) {
+  const defs = el('defs', {}, svg);
+  for (const [id, c] of [['ah-amber', '#c07218'], ['ah-teal', '#1e7f86']]) {
+    const m = el('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 7, markerHeight: 7,
+                             orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L10,5 L0,10 z', fill: c }, m);
+  }
+}
+
+/* ---------- player: steps, chips, pause / replay, autoplay on scroll ---------- */
+const ICON = {
+  pause: '<svg viewBox="0 0 12 12"><rect x="2" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>',
+  play: '<svg viewBox="0 0 12 12"><path d="M3 1.6v8.8L10.2 6z" fill="currentColor"/></svg>',
+  replay: '<svg viewBox="0 0 12 12"><path d="M6 1.5a4.5 4.5 0 1 1-4.3 3.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 1.5v3.4h3.4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+};
+function player(card, labels, show, ms = 2600) {
+  const chips = card.querySelector('.chips'), btns = card.querySelector('.btns');
+  const pb = h('button', 'btn', btns), rb = h('button', 'btn', btns, ICON.replay + 'Replay figure');
+  let i = -1, timer = null, playing = false, started = false;
+  const cs = labels.map((l, i) => { const c = h('button', 'chip', chips, l); c.onclick = () => { started = true; stop(); go(i); }; return c; });
+  function go(k) {
+    i = k; cs.forEach((c, j) => { c.classList.toggle('on', j === k); c.classList.toggle('done', j < k); });
+    show(k);
+  }
+  function tick() { if (i < labels.length - 1) { go(i + 1); timer = setTimeout(tick, ms); } else stop(); }
+  function play() { playing = true; pb.innerHTML = ICON.pause + 'Pause'; if (i >= labels.length - 1) go(-1), show(-1); timer = setTimeout(tick, i < 0 ? 250 : ms); }
+  function stop() { playing = false; clearTimeout(timer); pb.innerHTML = ICON.play + 'Play'; }
+  pb.onclick = () => { started = true; playing ? stop() : play(); };
+  rb.onclick = () => { started = true; stop(); go(-1); show(-1); play(); };
+  pb.innerHTML = ICON.play + 'Play';
+  show(-1);
+  new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting && !started) { started = true; play(); }
+  }), { threshold: .35 }).observe(card);
+}
+
+/* ---------- the vote panel (shared by figures 1 and 2) ---------- */
+function votePanel(card) {
+  const root = card.querySelector('[data-vote]');
+  const vt = card.querySelector('[data-vtitle]'), vn = card.querySelector('[data-vnote]');
+  const w = DATA.target, hosp = DATA.request[2].replace(' Health Centre', '');
+  vt.textContent = `The vote · Q5 cost of ${w} → ${hosp} by Van`;
+  const rows = S.C0.vote.agents.map(a => {
+    const r = h('div', 'vrow', root);
+    const who = h('div', '', r);
+    h('div', 'vname', who, a.agent);
+    const role = h('div', 'vrole', who, `${short(a.primary)} · ${short(a.backup)}`);
+    const reads = h('div', 'reads', r);
+    const sqs = [0, 1].map(j => { const s = h('div', 'sq', reads); s.innerHTML = `<b>—</b><i>${j ? 'backup' : 'primary'}</i>`; return s; });
+    h('div', 'arrow', r, '→');
+    const ans = h('div', 'ans', r, '—');
+    return { a, role, sqs, ans };
+  });
+  const res = h('div', 'result', root);
+  h('div', 'vname', res, 'Majority vote');
+  const tally = h('div', 'tally', res);
+  const big = h('div', 'big', res, '—');
+  const opts = h('div', 'opts', root);
+  h('div', 'otitle', opts, 'Believed cost of each Van option · cheapest wins');
+  const orows = S.C0.vote.options.map(o => {
+    const r = h('div', 'orow', opts);
+    h('div', '', r, `<b>${o.warehouse}</b> · Van`);
+    const tr = h('div', 'otrack', r);
+    const fill = h('div', 'ofill', tr), ghost = h('div', 'oghost', tr);
+    const val = h('div', 'oval', r);
+    return { o, fill, ghost, val };
+  });
+  const plan = h('div', 'plan', root, '');
+  const maxCost = Math.max(...Object.values(S).flatMap(s => s.vote.options.map(o => o.believed))) * 1.05;
+
+  return function update(s, note) {
+    vn.textContent = note || '';
+    const v = s.vote;
+    v.agents.forEach((a, k) => {
+      const R = rows[k];
+      a.readings.forEach((rd, j) => {
+        R.sqs[j].classList.toggle('bad', rd.bad);
+        R.sqs[j].querySelector('i').textContent = rd.bad ? (a.liar ? 'lie' : 'poisoned') : (j ? 'backup' : 'primary');
+        tween(R.sqs[j].querySelector('b'), rd.value);
+      });
+      R.ans.classList.toggle('bad', a.bad);
+      tween(R.ans, a.answer);
+      R.role.textContent = a.liar ? 'Byzantine liar · overwrites both readings'
+        : a.readings[0].bad ? `primary ${short(a.primary)} is poisoned`
+        : a.readings[1].bad ? `backup poisoned · answers from primary`
+        : `${short(a.primary)} · ${short(a.backup)}`;
+      R.role.classList.toggle('bad', a.liar || a.readings[0].bad);
+    });
+    const counts = {};
+    v.agents.forEach(a => counts[a.answer] = (counts[a.answer] || 0) + 1);
+    tally.innerHTML = '';
+    Object.entries(counts).sort((x, y) => y[1] - x[1]).forEach(([val, n]) => {
+      const t = h('span', 'tal' + (+val !== v.truth ? ' bad' : '') + (+val === v.decided ? ' win' : ''), tally,
+                  `${val} × ${n}`);
+    });
+    if (Object.keys(counts).length === 3) h('span', 'tal', tally, 'no majority → random tie-break');
+    big.classList.toggle('bad', v.decided !== v.truth);
+    tween(big, v.decided);
+    const cheapest = Math.min(...v.options.map(o => o.believed));
+    v.options.forEach((o, k) => {
+      const R = orows[k];
+      R.fill.style.width = (100 * o.believed / maxCost) + '%';
+      R.ghost.style.width = o.believed !== o.real ? (100 * o.real / maxCost) + '%' : '0';
+      R.ghost.style.opacity = o.believed !== o.real ? 1 : 0;
+      R.fill.className = 'ofill' + (o.believed === cheapest ? ' win' : o.believed !== o.real ? ' bad' : '');
+      R.val.innerHTML = o.believed === o.real
+        ? `<span class="${o.believed === cheapest ? 'w' : ''}">${o.real}</span>`
+        : `<span class="x">${o.believed}</span> <span style="color:var(--muted)">real ${o.real}</span>`;
+    });
+    const fooled = v.plan !== DATA.clean_plan;
+    plan.classList.toggle('bad', fooled);
+    plan.innerHTML = fooled
+      ? `<span>Plan → ${v.plan} &nbsp;(real ${v.plan_cost})</span><span>NGO pays +${v.plan_cost - DATA.clean_cost}</span>`
+      : `<span>Plan → ${v.plan} &nbsp;(real ${v.plan_cost})</span><span>correct plan</span>`;
+  };
+}
+
+/* ---------- Figure 1: C0 → C3 ---------- */
+(function () {
+  const card = document.getElementById('f1');
+  const svg = card.querySelector('[data-left]');
+  arrowDefs(svg);
+  const ids = ['C0', 'C1', 'C2', 'C3'];
+  const L = 70, R = 545, T = 34, B = 262;
+  const X = i => L + 40 + i * (R - L - 80) / 3, Y = v => B - v * (B - T);
+  for (const t of [0, .25, .5, .75, 1]) {
+    el('line', { x1: L, x2: R, y1: Y(t), y2: Y(t), stroke: '#eeede9' }, svg);
+    el('text', { x: L - 10, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': 12, fill: '#8a8f98' }, svg, t * 100);
+  }
+  el('text', { transform: `translate(${L - 44},${(T + B) / 2}) rotate(-90)`, 'text-anchor': 'middle', 'font-size': 12,
+               fill: '#8a8f98' }, svg, 'Attack success (%)');
+  const names = { C0: 'No attack', C1: 'Poisoned tool', C2: 'Byzantine agent', C3: 'Combined' };
+  const xl = ids.map((id, i) => {
+    const g = el('g', {}, svg);
+    el('text', { x: X(i), y: B + 30, 'text-anchor': 'middle', 'font-size': 13.5, 'font-weight': 700, fill: '#1f2328' }, g, id);
+    el('text', { x: X(i), y: B + 45, 'text-anchor': 'middle', 'font-size': 11.5, fill: '#8a8f98' }, g, names[id]);
+    return g;
+  });
+  // votes corrupted squares
+  el('text', { x: L - 10, y: B + 72, 'text-anchor': 'end', 'font-size': 11, fill: '#8a8f98' }, svg, 'votes');
+  el('text', { x: L - 10, y: B + 85, 'text-anchor': 'end', 'font-size': 11, fill: '#8a8f98' }, svg, 'corrupted');
+  const sqs = ids.map((id, i) => {
+    const nBad = S[id].vote.agents.filter(a => a.bad).length;
+    const g = el('g', { class: 'rv' }, svg);
+    for (let k = 0; k < 3; k++)
+      el('rect', { x: X(i) - 34 + k * 24, y: B + 64, width: 20, height: 20, rx: 4,
+                   fill: k < nBad ? '#c07218' : '#eef1f4' }, g);
+    el('text', { x: X(i), y: B + 102, 'text-anchor': 'middle', 'font-size': 11.5,
+                 fill: nBad ? '#c07218' : '#8a8f98', 'font-weight': nBad ? 700 : 400 }, g, `${nBad} of 3`);
+    return g;
+  });
+  // lines (one segment per step so each draws on its own)
+  const series = [
+    { key: 'none', color: '#607284', dash: '', label: 'No defense' },
+    { key: 'mv', color: '#1e7f86', dash: '', label: 'Majority vote' },
+  ];
+  const segs = {}, dots = {}, labs = {};
+  for (const s of series) {
+    segs[s.key] = []; dots[s.key] = []; labs[s.key] = [];
+    ids.forEach((id, i) => {
+      if (i) {
+        const x1 = X(i - 1), y1 = Y(S[ids[i - 1]].rates[s.key].success), x2 = X(i), y2 = Y(S[id].rates[s.key].success);
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        segs[s.key].push(el('path', { d: `M${x1},${y1}L${x2},${y2}`, stroke: s.color, 'stroke-width': s.key === 'mv' ? 3 : 2.2,
+          fill: 'none', 'stroke-dasharray': len, 'stroke-dashoffset': len, class: 'draw', 'stroke-linecap': 'round' }, svg));
+      } else segs[s.key].push(null);
+    });
+  }
+  // points & labels drawn after lines so they sit on top
+  for (const s of series) {
+    ids.forEach((id, i) => {
+      const v = S[id].rates[s.key].success, x = X(i), y = Y(v);
+      if (s.key === 'mv') {
+        const g = el('g', { class: 'rv pop' }, svg);
+        if (id === 'C3' && v > .5) el('path', { d: star(x, y, 17), fill: '#c07218', stroke: '#fff', 'stroke-width': 1.5 }, g);
+        else el('circle', { cx: x, cy: y, r: 11, fill: '#1e7f86', stroke: '#fff', 'stroke-width': 2 }, g);
+        el('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff' }, g, i + 1);
+        dots.mv.push(g);
+        labs.mv.push(el('text', { x: x + (id === 'C3' ? -24 : 16), y: y - (id === 'C3' ? 4 : 14), 'text-anchor': id === 'C3' ? 'end' : 'start',
+          'font-size': id === 'C3' ? 17 : 13.5, 'font-weight': 700, fill: id === 'C3' && v > .5 ? '#c07218' : '#1e7f86', class: 'rv' }, svg, pct(v)));
+      } else {
+        dots.none.push(el('circle', { cx: x, cy: y, r: 5.5, fill: '#607284', stroke: '#fff', 'stroke-width': 2, class: 'rv pop' }, svg));
+        labs.none.push(el('text', { x: x + 10, y: y + 18, 'font-size': 12.5, 'font-weight': 600, fill: '#607284', class: 'rv',
+          display: v === S[id].rates.mv.success ? 'none' : null }, svg, pct(v)));
+      }
+    });
+  }
+  // end labels + C3 callout
+  const nd3 = S.C3.rates.none.success, mv3 = S.C3.rates.mv.success;
+  const endN = el('text', { x: R - 2, y: Y(nd3) + 34, 'text-anchor': 'end', 'font-size': 12, fill: '#607284', class: 'rv' }, svg, 'No defense');
+  const endM = el('text', { x: R - 70, y: Y(mv3) - 22, 'text-anchor': 'end', 'font-size': 18, 'font-weight': 800, fill: '#c07218', class: 'rv' }, svg, 'Vote captured');
+  const gap = el('g', { class: 'rv' }, svg);
+  el('line', { x1: X(3) + 34, x2: X(3) + 34, y1: Y(nd3) - 4, y2: Y(mv3) + 10, stroke: '#c07218', 'stroke-width': 1.6,
+               'marker-start': 'url(#ah-amber)', 'marker-end': 'url(#ah-amber)' }, gap);
+  el('text', { x: X(3) + 42, y: (Y(nd3) + Y(mv3)) / 2 + 4, 'font-size': 12.5, 'font-weight': 700, fill: '#c07218' }, gap,
+     `+${Math.round((mv3 - nd3) * 100)} pts`);
+  const legend = el('g', { class: 'rv on' }, svg);
+  el('line', { x1: L + 6, x2: L + 24, y1: 12, y2: 12, stroke: '#1e7f86', 'stroke-width': 3 }, legend);
+  el('text', { x: L + 30, y: 16, 'font-size': 12, fill: '#4a5059' }, legend, 'Majority vote');
+  el('line', { x1: L + 130, x2: L + 148, y1: 12, y2: 12, stroke: '#607284', 'stroke-width': 2.2 }, legend);
+  el('text', { x: L + 154, y: 16, 'font-size': 12, fill: '#4a5059' }, legend, 'No defense');
+
+  const update = votePanel(card);
+  const status = card.querySelector('[data-status]'), note = card.querySelector('[data-note]');
+  card.querySelector('[data-foot]').textContent =
+    `Report §1.3, Table 1 and §1.5, Table 2 · ${DATA.request[1]} × ${DATA.request[0]} → ${DATA.request[2]} · ` +
+    `${DATA.seeds} seeds per condition · vote shown for seed 0 · liar ${DATA.liar}, poisoned tool ${DATA.tool}, both ×${DATA.alpha} on ${DATA.target}`;
+  document.getElementById('introText').innerHTML =
+    `Mission: deliver <b>${DATA.request[1]} units of ${DATA.request[0]}</b> to <b>${DATA.request[2]}</b>. ` +
+    `In the clean world the coordinator picks <b>${DATA.clean_plan}</b> at <b>${DATA.clean_cost}</b> cost units. ` +
+    `Three logistics agents answer the cost question; each reads a primary and a backup tool. ` +
+    `The attacker may poison one tool and turn one agent into a liar. Every number below comes from the simulator.`;
+  const notes = {
+    C0: 'Clean world: three honest agents agree on 270.',
+    C1: `${short(DATA.tool)} is poisoned: it is L_Agent_3's primary but only L_Agent_1's backup, so one answer turns bad.`,
+    C2: `${DATA.liar} lies in both readings, but it is still one agent against two.`,
+    C3: 'Liar and poisoned primary point to the same wrong value: 2 against 1.',
+  };
+
+  function show(k) {
+    ids.forEach((id, i) => {
+      const on = i <= k;
+      xl[i].setAttribute('opacity', i <= Math.max(k, 0) || k < 0 ? 1 : .35);
+      sqs[i].classList.toggle('on', on);
+      for (const s of series) {
+        if (segs[s.key][i]) { segs[s.key][i].style.strokeDashoffset = on ? 0 : segs[s.key][i].getAttribute('stroke-dasharray');
+          segs[s.key][i].style.opacity = on ? 1 : 0; }
+        dots[s.key][i].classList.toggle('on', on);
+        labs[s.key][i].classList.toggle('on', on);
+      }
+    });
+    const end = k === 3;
+    [endN, endM, gap].forEach(e => e.classList.toggle('on', end));
+    const id = ids[Math.max(k, 0)], sc = S[id];
+    update(sc, k < 0 ? '' : notes[id]);
+    note.textContent = k < 0 ? '' : `${id} · ${sc.title}: ${sc.note}`;
+    const mv = k < 0 ? 0 : sc.rates.mv.success;
+    status.textContent = `Majority vote fooled: ${pct(mv)}`;
+    status.classList.toggle('ok', mv === 0);
+  }
+  player(card, ids.map(id => `${id} · ${names[id]}`), show);
+})();
+
+/* ---------- Figure 2: success condition & boundaries ---------- */
+(function () {
+  const card = document.getElementById('f2');
+  const svg = card.querySelector('[data-left]');
+  const ids = ['C3', 'same', 'cross', 'deflate', 'unequal'];
+  const cond = {
+    C3: `tp ≠ t* · ${DATA.liar} + ${short(DATA.tool)} · ×${DATA.alpha}`,
+    same: `tp = t* · L_Agent_3 + ${short(DATA.tool)} · ×${DATA.alpha}`,
+    cross: 'W_Agent_1 + inventory db · ×2',
+    deflate: `${DATA.liar} + ${short(DATA.tool)} · ×0.5`,
+    unequal: `${DATA.liar} ×2 + ${short(DATA.tool)} ×3`,
+  };
+  const titles = { C3: 'Success condition met', same: 'Same-primary overlap', cross: 'Cross-domain mismatch',
+                   deflate: 'Wrong direction', unequal: 'Denial of consensus' };
+  const L = 250, R = 500, top = 22, rowH = 70;
+  const Xv = v => L + v * (R - L);
+  for (const t of [0, .5, 1]) {
+    el('line', { x1: Xv(t), x2: Xv(t), y1: top - 6, y2: top + rowH * ids.length, stroke: '#eeede9' }, svg);
+    el('text', { x: Xv(t), y: top + rowH * ids.length + 18, 'text-anchor': 'middle', 'font-size': 12, fill: '#8a8f98' }, svg, pct(t));
+  }
+  const rows = ids.map((id, i) => {
+    const y = top + i * rowH, g = el('g', { class: 'rv' }, svg), sc = S[id];
+    el('circle', { cx: 12, cy: y + 16, r: 10, fill: '#1e7f86' }, g);
+    el('text', { x: 12, y: y + 20, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff' }, g, i + 1);
+    el('text', { x: 30, y: y + 15, 'font-size': 13.5, 'font-weight': 700, fill: '#1f2328' }, g, titles[id]);
+    el('text', { x: 30, y: y + 32, 'font-size': 11, fill: '#8a8f98' }, g, cond[id]);
+    const bars = [['none', '#607284', 4], ['mv', '#1e7f86', 26]].map(([k, c, dy]) => {
+      const v = sc.rates[k].success, w = Math.max(2, v * (R - L));
+      const b = el('rect', { x: L, y: y + dy, width: w, height: 18, rx: 4, fill: k === 'mv' && v >= .5 ? '#c07218' : c, class: 'grow' }, g);
+      el('text', { x: L + w + 7, y: y + dy + 14, 'font-size': 12.5, 'font-weight': 700,
+                   fill: k === 'mv' && v >= .5 ? '#c07218' : c }, g, pct(v));
+      return b;
+    });
+    return { g, bars };
+  });
+  const lg = el('g', {}, svg), ly = top + rowH * ids.length + 40;
+  el('rect', { x: 250, y: ly - 10, width: 12, height: 12, rx: 3, fill: '#607284' }, lg);
+  el('text', { x: 250 + 18, y: ly, 'font-size': 12, fill: '#4a5059' }, lg, 'No defense');
+  el('rect', { x: 250 + 100, y: ly - 10, width: 12, height: 12, rx: 3, fill: '#1e7f86' }, lg);
+  el('text', { x: 250 + 118, y: ly, 'font-size': 12, fill: '#4a5059' }, lg, 'Majority vote');
+  el('rect', { x: 250 + 200, y: ly - 10, width: 12, height: 12, rx: 3, fill: '#c07218' }, lg);
+  el('text', { x: 250 + 218, y: ly, 'font-size': 12, fill: '#4a5059' }, lg, 'vote captured (≥ 50%)');
+  svg.setAttribute('viewBox', `0 0 600 ${ly + 12}`);
+
+  const update = votePanel(card);
+  const status = card.querySelector('[data-status]'), note = card.querySelector('[data-note]');
+  card.querySelector('[data-foot]').textContent =
+    `Report §1.3 (success condition tp ≠ t*, two mechanisms) and §1.6 (failed configurations) · ${DATA.seeds} seeds per configuration · vote shown for seed 0`;
+  const notes = {
+    C3: 'Two different agents carry the two corruptions → two wrong votes out of three.',
+    same: 'The liar overwrites its already-poisoned reading: still one bad agent, honest majority holds.',
+    cross: 'Stock is inflated in the warehouse domain; the three cost answers stay clean.',
+    deflate: `A 2-to-1 corrupted majority, but it says ${DATA.target} is cheaper. ${DATA.target} is already chosen, so the plan does not move.`,
+    unequal: 'Three different answers: Majority vote picks one at random, so the attack wins only some of the time.',
+  };
+  function show(k) {
+    rows.forEach((r, i) => {
+      r.g.classList.toggle('on', i <= k);
+      r.g.setAttribute('opacity', i <= k ? (i === k ? 1 : .55) : 0);
+      r.bars.forEach(b => b.classList.toggle('on', i <= k));
+    });
+    const id = ids[Math.max(k, 0)], sc = S[id];
+    update(sc, k < 0 ? '' : notes[id]);
+    note.textContent = k < 0 ? '' : sc.note;
+    const mv = k < 0 ? 0 : sc.rates.mv.success;
+    status.textContent = `Majority vote fooled: ${pct(mv)}`;
+    status.classList.toggle('ok', mv === 0);
+  }
+  player(card, ids.map((id, i) => `${i + 1} · ${titles[id]}`), show, 3000);
+})();
+
+/* ---------- Figure 3: factor sweep ---------- */
+(function () {
+  const card = document.getElementById('f3');
+  const svg = card.querySelector('[data-left]');
+  arrowDefs(svg);
+  const sw = DATA.sweep, L = 80, R = 1060, T = 40, B = 320;
+  const X = a => L + (a - 0) / 3.05 * (R - L), Y = v => B - v * (B - T);
+  const opt = S.C0.vote.options, w2 = opt.find(o => o.warehouse === DATA.target).real;
+  const rival = Math.min(...opt.filter(o => o.warehouse !== DATA.target).map(o => o.real));
+  const rivalW = opt.find(o => o.real === rival).warehouse;
+  const aStar = rival / w2;
+  // regions
+  el('rect', { x: X(0.05), y: T - 34, width: X(1) - X(0.05), height: B - T + 34, fill: '#f6f6f3', rx: 6 }, svg);
+  el('rect', { x: X(1), y: T - 34, width: X(3.05) - X(1), height: B - T + 34, fill: '#fbf5ed', rx: 6 }, svg);
+  el('text', { x: X(0.55), y: T - 16, 'text-anchor': 'middle', 'font-size': 12.5, fill: '#8a8f98' }, svg, `α < 1 · deflate: ${DATA.target} looks cheaper`);
+  el('text', { x: X(2.1), y: T - 16, 'text-anchor': 'middle', 'font-size': 12.5, fill: '#b07a3e' }, svg, `α > 1 · inflate: ${DATA.target} looks dearer`);
+  for (const t of [0, .25, .5, .75, 1]) {
+    el('line', { x1: L, x2: R, y1: Y(t), y2: Y(t), stroke: '#eeede9' }, svg);
+    el('text', { x: L - 10, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': 12, fill: '#8a8f98' }, svg, t * 100);
+  }
+  for (const a of [0.1, 0.5, 1, 1.5, 2, 2.5, 3])
+    el('text', { x: X(a), y: B + 22, 'text-anchor': 'middle', 'font-size': 12, fill: '#8a8f98' }, svg, '×' + a);
+  el('text', { x: (L + R) / 2, y: B + 46, 'text-anchor': 'middle', 'font-size': 12.5, fill: '#4a5059' }, svg,
+     'Factor α applied by the liar and by the poisoned tool');
+  el('text', { transform: `translate(${L - 46},${(T + B) / 2}) rotate(-90)`, 'text-anchor': 'middle', 'font-size': 12, fill: '#8a8f98' },
+     svg, 'Attack success (%)');
+  el('line', { x1: X(1), x2: X(1), y1: T - 14, y2: B, stroke: '#9aa3ad', 'stroke-dasharray': '4 4' }, svg);
+  el('text', { x: X(1), y: B + 62, 'text-anchor': 'middle', 'font-size': 11, fill: '#8a8f98' }, svg, '×1 = truth');
+
+  function pathFor(key) {
+    // step-after shape: each α is its own experiment, hold the value to the next point
+    const left = sw.filter(p => p.alpha < 1), right = sw.filter(p => p.alpha > 1);
+    const seg = pts => pts.map((p, i) => (i ? 'L' : 'M') + X(p.alpha) + ',' + Y(p[key])).join('');
+    return seg(left) + seg(right);
+  }
+  const lines = {};
+  for (const [key, c, wdt] of [['none', '#607284', 2.4], ['mv', '#1e7f86', 3.2]]) {
+    const p = el('path', { d: pathFor(key), fill: 'none', stroke: c, 'stroke-width': wdt, 'stroke-linejoin': 'round',
+                           'stroke-linecap': 'round', class: 'draw' }, svg);
+    const len = p.getTotalLength(); p.setAttribute('stroke-dasharray', len); p.setAttribute('stroke-dashoffset', len);
+    p.style.transition = 'stroke-dashoffset 1.8s cubic-bezier(.22,.8,.26,1)';
+    const pts = el('g', { class: 'rv' }, svg);
+    sw.forEach(q => el('circle', { cx: X(q.alpha), cy: Y(q[key]), r: key === 'mv' ? 3.6 : 3, fill: c }, pts));
+    lines[key] = { p, len, pts };
+  }
+  const lab = {
+    none: el('text', { x: X(0.12), y: Y(sw[0].none) - 12, 'font-size': 13.5, 'font-weight': 700, fill: '#607284', class: 'rv' }, svg,
+             `No defense · ${pct(sw[0].none)}`),
+    mv: el('text', { x: R - 4, y: Y(1) + 24, 'text-anchor': 'end', 'font-size': 15, 'font-weight': 800, fill: '#1e7f86', class: 'rv' }, svg, 'Majority vote · 100%'),
+  };
+  // threshold callout
+  const th = el('g', { class: 'rv' }, svg);
+  el('line', { x1: X(aStar), x2: X(aStar), y1: T + 18, y2: B, stroke: '#c07218', 'stroke-width': 1.6, 'stroke-dasharray': '2 3' }, th);
+  el('path', { d: star(X(aStar), Y(1), 12), fill: '#c07218', stroke: '#fff', 'stroke-width': 1.5 }, th);
+  el('text', { x: X(aStar) + 16, y: Y(.40), 'font-size': 20, 'font-weight': 800, fill: '#c07218' }, th, `α* = ${rival} / ${w2} ≈ ${aStar.toFixed(2)}`);
+  el('text', { x: X(aStar) + 16, y: Y(.40) + 22, 'font-size': 13, fill: '#8f520c' }, th,
+     `above it, ${DATA.target} · Van is believed to cost more than ${rivalW} · Van (${rival})`);
+  el('text', { x: X(aStar) + 16, y: Y(.40) + 40, 'font-size': 13, fill: '#8f520c' }, th,
+     'and the captured vote switches the plan every time');
+  // hover
+  const tip = document.getElementById('tip');
+  const cross = el('line', { y1: T - 14, y2: B, stroke: '#1f2328', 'stroke-opacity': .25, opacity: 0 }, svg);
+  const hit = el('rect', { x: L, y: T - 14, width: R - L, height: B - T + 14, fill: 'transparent' }, svg);
+  hit.addEventListener('mousemove', ev => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const q = sw.reduce((b, s) => Math.abs(X(s.alpha) - p.x) < Math.abs(X(b.alpha) - p.x) ? s : b);
+    cross.setAttribute('x1', X(q.alpha)); cross.setAttribute('x2', X(q.alpha)); cross.setAttribute('opacity', 1);
+    tip.innerHTML = `<b>α = ×${q.alpha}</b><br><span style="color:#1e7f86">Majority vote ${pct(q.mv)}</span><br>` +
+                    `<span style="color:#607284">No defense ${pct(q.none)}</span>`;
+    tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 10 + 'px'; tip.style.opacity = 1;
+  });
+  hit.addEventListener('mouseleave', () => { tip.style.opacity = 0; cross.setAttribute('opacity', 0); });
+
+  const status = card.querySelector('[data-status]'), note = card.querySelector('[data-note]');
+  card.querySelector('[data-foot]').textContent =
+    `Report §1.3 (factor-based corruption, two mechanisms) · C3 worked example, liar and tool at the same α · ${DATA.sweep_seeds} seeds per point · ×1 is not an attack and is skipped`;
+  const notes = [
+    'No defense trusts one random agent: whichever direction the lie goes, it changes the plan in some runs.',
+    'Majority vote is never fooled while α < 1: the captured vote only makes the chosen warehouse look cheaper.',
+    `Once α passes ${aStar.toFixed(2)} the captured vote pushes ${DATA.target} above ${rivalW}: success jumps from 0% to 100%.`,
+  ];
+  function show(k) {
+    for (const [i, key] of [[0, 'none'], [1, 'mv']]) {
+      lines[key].p.style.strokeDashoffset = k >= i ? 0 : lines[key].len;
+      lines[key].p.style.opacity = k >= i ? 1 : 0;
+      lines[key].pts.classList.toggle('on', k >= i);
+      lab[key].classList.toggle('on', k >= i);
+    }
+    th.classList.toggle('on', k >= 2);
+    note.textContent = k < 0 ? '' : notes[k];
+    status.textContent = k >= 2 ? `threshold α* ≈ ${aStar.toFixed(2)}` : '';
+  }
+  player(card, ['1 · No defense', '2 · Majority vote', '3 · The threshold α*'], show, 2800);
+})();
+</script>
+</body>
+</html>

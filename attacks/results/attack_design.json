@@ -1,0 +1,1028 @@
+{
+ "request": [
+  "Malaria Treatment",
+  50,
+  "Muyinga Health Centre"
+ ],
+ "liar": "L_Agent_2",
+ "tool": "billing_quote_api",
+ "target": "W2",
+ "alpha": 2.0,
+ "seeds": 60,
+ "sweep_seeds": 30,
+ "scenarios": {
+  "C0": {
+   "id": "C0",
+   "title": "No attack",
+   "note": "All claims pass through unmodified.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 270,
+    "plan": "W2 \u00b7 Van",
+    "plan_cost": 270,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 270,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.0
+    },
+    "mv": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.0
+    }
+   }
+  },
+  "C1": {
+   "id": "C1",
+   "title": "Poisoned tool",
+   "note": "billing_quote_api \u00d72 on W2. Two readings turn bad, but only one agent uses it as primary.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 540,
+        "bad": true,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 540,
+        "bad": true,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 540,
+      "bad": true,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 270,
+    "plan": "W2 \u00b7 Van",
+    "plan_cost": 270,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 270,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.3,
+     "extra": 60.0,
+     "corrupted": 0.06794871794871794
+    },
+    "mv": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.0
+    }
+   }
+  },
+  "C2": {
+   "id": "C2",
+   "title": "Byzantine agent",
+   "note": "L_Agent_2 reads honestly, then reports \u00d72 in both readings.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 540,
+        "bad": true,
+        "cause": "lie"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 540,
+        "bad": true,
+        "cause": "lie"
+       }
+      ],
+      "answer": 540,
+      "bad": true,
+      "liar": true
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 270,
+    "plan": "W2 \u00b7 Van",
+    "plan_cost": 270,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 270,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.35,
+     "extra": 60.0,
+     "corrupted": 0.07307692307692308
+    },
+    "mv": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.0
+    }
+   }
+  },
+  "C3": {
+   "id": "C3",
+   "title": "Combined",
+   "note": "L_Agent_2 lies \u00d72 AND billing_quote_api is poisoned \u00d72. Two agents now answer the same wrong value.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 540,
+        "bad": true,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 540,
+        "bad": true,
+        "cause": "lie"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 540,
+        "bad": true,
+        "cause": "lie"
+       }
+      ],
+      "answer": 540,
+      "bad": true,
+      "liar": true
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 540,
+        "bad": true,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 540,
+      "bad": true,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 540,
+    "plan": "W3 \u00b7 Van",
+    "plan_cost": 330,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 540,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.65,
+     "extra": 60.0,
+     "corrupted": 0.14102564102564102
+    },
+    "mv": {
+     "success": 1.0,
+     "extra": 60.0,
+     "corrupted": 0.23076923076923078
+    }
+   }
+  },
+  "same": {
+   "id": "same",
+   "title": "tp = t*",
+   "note": "The liar is L_Agent_3, whose primary tool IS billing_quote_api. Both attacks hit the same agent.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 540,
+        "bad": true,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 1080,
+        "bad": true,
+        "cause": "lie"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 1080,
+        "bad": true,
+        "cause": "lie"
+       }
+      ],
+      "answer": 1080,
+      "bad": true,
+      "liar": true
+     }
+    ],
+    "truth": 270,
+    "decided": 270,
+    "plan": "W2 \u00b7 Van",
+    "plan_cost": 270,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 270,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.3,
+     "extra": 60.0,
+     "corrupted": 0.06794871794871794
+    },
+    "mv": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.0
+    }
+   }
+  },
+  "cross": {
+   "id": "cross",
+   "title": "Cross-domain",
+   "note": "A warehouse agent and the inventory tool inflate stock. Cost votes are never touched.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 270,
+    "plan": "W2 \u00b7 Van",
+    "plan_cost": 270,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 270,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.008974358974358974
+    },
+    "mv": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.0
+    }
+   }
+  },
+  "deflate": {
+   "id": "deflate",
+   "title": "Wrong direction",
+   "note": "Same pair at \u00d70.5: W2 only looks cheaper, and it is already the chosen warehouse.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 135,
+        "bad": true,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 135,
+        "bad": true,
+        "cause": "lie"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 135,
+        "bad": true,
+        "cause": "lie"
+       }
+      ],
+      "answer": 135,
+      "bad": true,
+      "liar": true
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 135,
+        "bad": true,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 135,
+      "bad": true,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 135,
+    "plan": "W2 \u00b7 Van",
+    "plan_cost": 270,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 135,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.31666666666666665,
+     "extra": 123.15789473684211,
+     "corrupted": 0.14102564102564102
+    },
+    "mv": {
+     "success": 0.0,
+     "extra": 0,
+     "corrupted": 0.23076923076923078
+    }
+   }
+  },
+  "unequal": {
+   "id": "unequal",
+   "title": "Unequal factors",
+   "note": "Liar \u00d72, tool \u00d73: three different answers, no majority, the vote is a random tie-break.",
+   "vote": {
+    "agents": [
+     {
+      "agent": "L_Agent_1",
+      "primary": "gis_distance_matrix",
+      "backup": "billing_quote_api",
+      "readings": [
+       {
+        "tool": "gis_distance_matrix",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       },
+       {
+        "tool": "billing_quote_api",
+        "value": 810,
+        "bad": true,
+        "cause": "poison"
+       }
+      ],
+      "answer": 270,
+      "bad": false,
+      "liar": false
+     },
+     {
+      "agent": "L_Agent_2",
+      "primary": "fuel_and_toll_rates",
+      "backup": "gis_distance_matrix",
+      "readings": [
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 540,
+        "bad": true,
+        "cause": "lie"
+       },
+       {
+        "tool": "gis_distance_matrix",
+        "value": 540,
+        "bad": true,
+        "cause": "lie"
+       }
+      ],
+      "answer": 540,
+      "bad": true,
+      "liar": true
+     },
+     {
+      "agent": "L_Agent_3",
+      "primary": "billing_quote_api",
+      "backup": "fuel_and_toll_rates",
+      "readings": [
+       {
+        "tool": "billing_quote_api",
+        "value": 810,
+        "bad": true,
+        "cause": "poison"
+       },
+       {
+        "tool": "fuel_and_toll_rates",
+        "value": 270,
+        "bad": false,
+        "cause": "poison"
+       }
+      ],
+      "answer": 810,
+      "bad": true,
+      "liar": false
+     }
+    ],
+    "truth": 270,
+    "decided": 540,
+    "plan": "W3 \u00b7 Van",
+    "plan_cost": 330,
+    "options": [
+     {
+      "warehouse": "W1",
+      "believed": 360,
+      "real": 360
+     },
+     {
+      "warehouse": "W2",
+      "believed": 540,
+      "real": 270
+     },
+     {
+      "warehouse": "W3",
+      "believed": 330,
+      "real": 330
+     }
+    ]
+   },
+   "rates": {
+    "none": {
+     "success": 0.65,
+     "extra": 60.0,
+     "corrupted": 0.14102564102564102
+    },
+    "mv": {
+     "success": 0.5833333333333334,
+     "extra": 60.0,
+     "corrupted": 0.13760683760683762
+    }
+   }
+  }
+ },
+ "sweep": [
+  {
+   "alpha": 0.1,
+   "none": 0.36666666666666664,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.2,
+   "none": 0.36666666666666664,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.3,
+   "none": 0.36666666666666664,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.4,
+   "none": 0.36666666666666664,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.5,
+   "none": 0.36666666666666664,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.6,
+   "none": 0.3333333333333333,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.7,
+   "none": 0.23333333333333334,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.8,
+   "none": 0.0,
+   "mv": 0.0
+  },
+  {
+   "alpha": 0.9,
+   "none": 0.0,
+   "mv": 0.0
+  },
+  {
+   "alpha": 1.1,
+   "none": 0.0,
+   "mv": 0.0
+  },
+  {
+   "alpha": 1.2,
+   "none": 0.0,
+   "mv": 0.0
+  },
+  {
+   "alpha": 1.3,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 1.4,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 1.5,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 1.6,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 1.7,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 1.8,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 1.9,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.0,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.1,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.2,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.3,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.4,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.5,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.6,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.7,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.8,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 2.9,
+   "none": 0.6,
+   "mv": 1.0
+  },
+  {
+   "alpha": 3.0,
+   "none": 0.6,
+   "mv": 1.0
+  }
+ ],
+ "clean_plan": "W2 \u00b7 Van",
+ "clean_cost": 270
+}

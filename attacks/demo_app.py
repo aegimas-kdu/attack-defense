@@ -149,7 +149,7 @@ hospital = next(c for c in camps if c['name'] == camp_name)['camp_id']
 
 st.title('Attack Lab')
 st.markdown(f'**Scenario:** {quantity} × {medicine} → {camp_name}')
-tab_exp, tab_map, tab_graph = st.tabs(['Experiment', 'Attack map', 'Graphs'])
+tab_exp, tab_map, tab_graph, tab_report = st.tabs(['Experiment', 'Attack map', 'Graphs', 'Attack figures'])
 
 # =============================================================================
 # Experiment: one attack, every defense
@@ -496,3 +496,10 @@ with tab_graph:
                 'Only D4-Base and D4+ have a trust layer, so D1, D1b and No defense are not drawn. '
                 'Attacks with no lying agent (poisoned tool only) are left out.'
             )
+
+# =============================================================================
+# Attack figures: the report's Attack Design section, No defense vs Majority vote
+# =============================================================================
+with tab_report:
+    from attacks.report_tab import render as render_report
+    render_report()
