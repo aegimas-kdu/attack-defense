@@ -150,7 +150,7 @@ hospital = next(c for c in camps if c['name'] == camp_name)['camp_id']
 
 st.title('Attack Lab')
 st.markdown(f'**Scenario:** {quantity} × {medicine} → {camp_name}')
-tab_exp, tab_map, tab_graph = st.tabs(['Experiment', 'Attack map', 'Graphs'])
+tab_exp, tab_map, tab_graph, tab_report = st.tabs(['Experiment', 'Attack map', 'Defense graphs', 'Attack figures'])
 
 # =============================================================================
 # Experiment: one attack, every defense
