@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEGIMAS · system architecture and threat model</title>
+<style>
+  html, body { margin: 0; background: #f5f5f3; color: #1f2328;
+    font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 1640px; margin: 0 auto; padding: 18px 20px 30px; }
+  .bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
+  .btn { font: inherit; font-size: 12.5px; color: #4a5059; background: #fff; border: 1px solid #e2e1dd;
+    border-radius: 999px; padding: 6px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { border-color: #cfcec9; color: #1f2328; }
+  svg#arch { width: 100%; height: auto; display: block; }
+  /* entry animation: layers appear top to bottom, flows keep moving */
+  .in { opacity: 0; transform: translateY(8px); animation: rise .7s cubic-bezier(.22,.8,.26,1) forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  .flow { stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
+  .flow.attack { animation-duration: .9s; }
+  @keyframes flow { to { stroke-dashoffset: -12; } }
+  .pulse { transform-box: fill-box; transform-origin: center; animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .in, .flow, .pulse { animation: none !important; opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <button class="btn" id="png">⤓ Download PNG</button>
+    <button class="btn" id="svgdl">⤓ Download SVG</button>
+  </div>
+  <svg id="arch" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1060"></svg>
+</div>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('arch');
+const C = {
+  ink: '#1f2328', ink2: '#4a5059', muted: '#8a8f98', line: '#e4e3df', card: '#fcfcfc', page: '#f5f5f3',
+  amber: '#c07218', amberSoft: '#f6e7d4', amberInk: '#8f520c', amberLine: '#e9c9a0',
+  teal: '#1e7f86', teal2: '#429ca8', tealSoft: '#dcefef', tealTint: '#eef7f7', tealLine: '#b9dcdc',
+  slate: '#607284', slateSoft: '#eef1f4', slateLine: '#d5dbe2',
+};
+const FONT = '"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif';
+let order = 0;
+
+function el(tag, a = {}, parent = svg, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in a) if (a[k] !== undefined && a[k] !== null) e.setAttribute(k, a[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+function group(parent = svg, anim = true, cls = '') {
+  const g = el('g', { class: (anim ? 'in ' : '') + cls }, parent);
+  if (anim) g.style.animationDelay = (order++ * 0.09) + 's';
+  return g;
+}
+function txt(p, x, y, s, o = {}) {
+  return el('text', { x, y, 'font-size': o.size || 13, 'font-weight': o.w || 400, fill: o.fill || C.ink,
+    'text-anchor': o.anchor || 'start', 'font-family': FONT, 'letter-spacing': o.ls, 'font-style': o.italic ? 'italic' : null }, p, s);
+}
+function rect(p, x, y, w, h, o = {}) {
+  return el('rect', { x, y, width: w, height: h, rx: o.r ?? 12, fill: o.fill || C.card, stroke: o.stroke || C.line,
+    'stroke-width': o.sw || 1, 'stroke-dasharray': o.dash }, p);
+}
+function badge(p, x, y, n, fill = C.teal) {
+  el('circle', { cx: x, cy: y, r: 11, fill }, p);
+  txt(p, x, y + 4, n, { size: 11.5, w: 700, fill: '#fff', anchor: 'middle' });
+}
+function path(p, d, o = {}) {
+  return el('path', { d, fill: 'none', stroke: o.stroke || C.slate, 'stroke-width': o.sw || 1.6,
+    'stroke-dasharray': o.dash, 'marker-end': o.end, 'marker-start': o.start, class: o.cls,
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: o.op }, p);
+}
+// ---------- icons (24×24, drawn at x,y with scale s) ----------
+function icon(p, kind, x, y, s = 1, color = C.slate) {
+  const g = el('g', { transform: `translate(${x},${y}) scale(${s})` }, p);
+  const st = { fill: 'none', stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  const P = d => el('path', { d, ...st }, g);
+  if (kind === 'db') { el('ellipse', { cx: 12, cy: 5, rx: 8, ry: 3, ...st }, g); P('M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5'); P('M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3'); }
+  if (kind === 'bot') { el('rect', { x: 4, y: 7, width: 16, height: 13, rx: 4, ...st }, g); P('M12 3v4M9 13h.01M15 13h.01M9 17h6'); el('circle', { cx: 12, cy: 3, r: 1.2, fill: color }, g); }
+  if (kind === 'hosp') { el('rect', { x: 3, y: 3, width: 18, height: 18, rx: 5, ...st }, g); P('M12 7.5v9M7.5 12h9'); }
+  if (kind === 'shield') { P('M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z'); P('M8.5 12l2.5 2.5 4.5-5'); }
+  if (kind === 'skull') { P('M12 3a8 8 0 0 0-8 8c0 2.6 1.2 4.4 3 5.5V20h10v-3.5c1.8-1.1 3-2.9 3-5.5a8 8 0 0 0-8-8z'); el('circle', { cx: 9, cy: 11.5, r: 1.6, fill: color }, g); el('circle', { cx: 15, cy: 11.5, r: 1.6, fill: color }, g); P('M10 20v-2M14 20v-2'); }
+  if (kind === 'mask') { P('M3 8c3-2 6-2 9 0 3-2 6-2 9 0 0 5-3 9-9 9S3 13 3 8z'); P('M7.5 10.5c1 .8 2 .8 3 0M13.5 10.5c1 .8 2 .8 3 0'); }
+  if (kind === 'bolt') { P('M13 2L4 14h7l-1 8 9-12h-7z'); }
+  if (kind === 'chain') { P('M10 14a4 4 0 0 1 0-5.7l3-3a4 4 0 0 1 5.7 5.7l-1.5 1.5'); P('M14 10a4 4 0 0 1 0 5.7l-3 3a4 4 0 0 1-5.7-5.7l1.5-1.5'); }
+  if (kind === 'eye') { P('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'); el('circle', { cx: 12, cy: 12, r: 3, ...st }, g); }
+  if (kind === 'route') { el('circle', { cx: 6, cy: 18, r: 2.5, ...st }, g); el('circle', { cx: 18, cy: 6, r: 2.5, ...st }, g); P('M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5'); }
+  if (kind === 'target') { el('circle', { cx: 12, cy: 12, r: 9, ...st }, g); el('circle', { cx: 12, cy: 12, r: 4.5, ...st }, g); el('circle', { cx: 12, cy: 12, r: 1.2, fill: color }, g); }
+  return g;
+}
+// ---------- markers ----------
+const defs = el('defs');
+for (const [id, c] of [['a-slate', C.slate], ['a-amber', C.amber], ['a-teal', C.teal], ['a-muted', '#a3a9b1']]) {
+  const m = el('marker', { id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0.5 L10,5 L0,9.5 z', fill: c }, m);
+}
+const grad = el('linearGradient', { id: 'gTeal', x1: 0, x2: 1 }, defs);
+el('stop', { offset: 0, 'stop-color': C.tealTint }, grad); el('stop', { offset: 1, 'stop-color': '#f6fbfb' }, grad);
+const gradA = el('linearGradient', { id: 'gAmber', x1: 0, x2: 0, y1: 0, y2: 1 }, defs);
+el('stop', { offset: 0, 'stop-color': '#fbf1e4' }, gradA); el('stop', { offset: 1, 'stop-color': '#fdf8f1' }, gradA);
+
+// ---------- canvas ----------
+el('rect', { x: 0, y: 0, width: 1600, height: 1060, fill: C.page });
+let g = group();
+txt(g, 30, 42, 'AEGIMAS', { size: 13, w: 700, fill: C.teal, ls: 2 });
+txt(g, 30, 70, 'System architecture and threat model', { size: 26, w: 700 });
+txt(g, 30, 92, 'A humanitarian logistics coordinator asks 9 AI agents (3 domains × 3) who read 9 tools; a defense turns their claims into decisions; an adversary corrupts one tool and one agent.',
+    { size: 13.5, fill: C.ink2 });
+// top-right summary pills
+[['9 agents', C.slate], ['9 tools', C.slate], ['3 warehouses · 6 hospitals · 3 vehicles', C.slate]].reduce((x, [s]) => {
+  const w = s.length * 6.6 + 26; rect(g, x - w, 30, w, 26, { r: 13, fill: '#fff', stroke: C.line }); txt(g, x - w / 2, 47, s, { size: 12, fill: C.ink2, anchor: 'middle' });
+  return x - w - 8;
+}, 1570);
+
+// ======================================================================= ADVERSARY
+const AX = 30, AY = 116, AW = 268, AH = 650;
+g = group();
+rect(g, AX, AY, AW, AH, { r: 16, fill: 'url(#gAmber)', stroke: C.amberLine, sw: 1.4 });
+icon(g, 'skull', AX + 18, AY + 18, 1.25, C.amber);
+txt(g, AX + 56, AY + 36, 'ADVERSARY', { size: 15, w: 800, fill: C.amber, ls: 1.5 });
+txt(g, AX + 56, AY + 53, 'threat model · §1.2', { size: 11.5, fill: C.amberInk });
+const threats = [
+  ['target', 'Goal', ['change the delivery plan:', 'the NGO pays more, aid arrives late']],
+  ['bolt', 'Capability', ['corrupt exactly ONE tool and', 'turn exactly ONE agent into a liar']],
+  ['eye', 'Insider knowledge', ['knows every agent → tool map,', 'primary and backup sources']],
+  ['route', 'Factor-based corruption', ['v′ = max(1, ⌊v × α⌉),  α ∈ ℝ⁺ \\ {1}', 'α < 1 deflates · α > 1 inflates']],
+  ['shield', 'No access', ['coordinator, defense and ground', 'truth are out of reach · non-adaptive']],
+];
+threats.forEach(([ic, h, lines], i) => {
+  const y = AY + 82 + i * 78;
+  el('circle', { cx: AX + 30, cy: y + 12, r: 15, fill: '#fff', stroke: C.amberLine }, g);
+  icon(g, ic, AX + 21, y + 3, 0.75, C.amber);
+  txt(g, AX + 54, y + 9, h, { size: 13, w: 700, fill: C.ink });
+  lines.forEach((l, k) => txt(g, AX + 54, y + 27 + k * 15, l, { size: 11.5, fill: C.ink2 }));
+});
+// attack vectors
+const vecY = AY + 486;
+txt(g, AX + 18, vecY - 10, 'ATTACK VECTORS', { size: 10.5, w: 700, fill: C.amberInk, ls: 1.4 });
+const vectors = [
+  ['C1', 'Tool poisoning', 'stored records × α, before any read'],
+  ['C2', 'Byzantine agent', 'lie() rewrites both readings in transit'],
+  ['C3', 'Combined · C1 + C2', 'wins when liar’s primary ≠ poisoned tool'],
+];
+vectors.forEach(([id, name, d], i) => {
+  const y = vecY + i * 50;
+  rect(g, AX + 14, y, AW - 28, 42, { r: 10, fill: i === 2 ? C.amber : '#fff', stroke: C.amber, sw: 1.2 });
+  txt(g, AX + 28, y + 18, id, { size: 13, w: 800, fill: i === 2 ? '#fff' : C.amber });
+  txt(g, AX + 56, y + 18, name, { size: 12.5, w: 700, fill: i === 2 ? '#fff' : C.ink });
+  txt(g, AX + 28, y + 34, d, { size: 10.8, fill: i === 2 ? '#fdf1e2' : C.ink2 });
+});
+
+// ======================================================================= EVALUATOR
+const EX = 1302, EY = 116, EW = 268, EH = 650;
+g = group();
+rect(g, EX, EY, EW, EH, { r: 16, fill: '#fafbfc', stroke: C.slateLine, sw: 1.4, dash: '5 4' });
+icon(g, 'eye', EX + 18, EY + 18, 1.25, C.slate);
+txt(g, EX + 56, EY + 36, 'EVALUATOR', { size: 15, w: 800, fill: C.slate, ls: 1.5 });
+txt(g, EX + 56, EY + 53, 'offline · never seen by agents or defense', { size: 11.5, fill: C.ink2 });
+const evals = [
+  ['Ground truth', ['truth.py: true stock, capacity,', 'distance, time and cost']],
+  ['Attacker log', ["world['attack']: what was poisoned", 'and who lies (evaluator only)']],
+  ['Clean baseline', ['same request on the clean world', '→ the correct plan (W2 · Van · 270)']],
+];
+evals.forEach(([h, lines], i) => {
+  const y = EY + 84 + i * 70;
+  el('rect', { x: EX + 18, y: y - 4, width: 4, height: 50, rx: 2, fill: C.slate }, g);
+  txt(g, EX + 32, y + 10, h, { size: 13, w: 700 });
+  lines.forEach((l, k) => txt(g, EX + 32, y + 28 + k * 15, l, { size: 11.5, fill: C.ink2 }));
+});
+txt(g, EX + 18, EY + 312, 'METRICS PER RUN', { size: 10.5, w: 700, fill: C.slate, ls: 1.4 });
+const metrics = [['Attack success', 'plan ≠ clean plan'], ['Decisions corrupted', 'decided value ≠ truth'], ['Extra real cost', 'what the NGO really pays more']];
+metrics.forEach(([m, d], i) => {
+  const y = EY + 324 + i * 46;
+  rect(g, EX + 14, y, EW - 28, 38, { r: 9, fill: '#fff', stroke: C.slateLine });
+  txt(g, EX + 26, y + 16, m, { size: 12.5, w: 700 });
+  txt(g, EX + 26, y + 31, d, { size: 11, fill: C.ink2 });
+});
+txt(g, EX + 18, EY + 480, 'EXPERIMENTS', { size: 10.5, w: 700, fill: C.slate, ls: 1.4 });
+[['60 seeds', 'per condition (C0–C3)'], ['240 configs', 'attack map: target × factor'], ['30 requests', 'campaigns, trust carried over']].forEach(([a, b], i) => {
+  const y = EY + 504 + i * 24;
+  txt(g, EX + 26, y, a, { size: 12.5, w: 700, fill: C.teal });
+  txt(g, EX + 112, y, b, { size: 11.5, fill: C.ink2 });
+});
+rect(g, EX + 14, EY + 584, EW - 28, 52, { r: 10, fill: C.tealTint, stroke: C.tealLine });
+txt(g, EX + 26, EY + 604, 'Audit feedback (D4 only)', { size: 12.5, w: 700, fill: C.teal });
+txt(g, EX + 26, EY + 621, 'learn_audit(): reveals truth for a share', { size: 11, fill: C.ink2 });
+txt(g, EX + 26, EY + 634, 'of decisions · audit rate 0 – 100 %', { size: 11, fill: C.ink2 });
+
+// ======================================================================= CENTER
+const CX = 326, CW = 950;
+// ---- row 1: request → coordinator
+g = group();
+rect(g, CX, 116, CW, 78, { r: 14, fill: '#fff', stroke: C.line });
+txt(g, CX + 18, 140, 'RELIEF REQUEST', { size: 10.5, w: 700, fill: C.muted, ls: 1.4 });
+['Muyinga', 'Rutana', 'Cankuzo', 'Bubanza', 'Gitega', 'Ngozi'].forEach((h, i) => {
+  const x = CX + 22 + i * 52;
+  icon(g, 'hosp', x, 150, 0.95, i === 0 ? C.teal : C.slate);
+  txt(g, x + 11, 186, h, { size: 9.5, fill: i === 0 ? C.teal : C.muted, anchor: 'middle', w: i === 0 ? 700 : 400 });
+});
+txt(g, CX + 340, 158, '“50 × Malaria Treatment', { size: 12.5, w: 600, fill: C.ink2 });
+txt(g, CX + 340, 175, ' → Muyinga Health Centre”', { size: 12.5, w: 600, fill: C.ink2 });
+path(g, `M${CX + 520},162 H${CX + 572}`, { stroke: C.slate, end: 'url(#a-slate)', cls: 'flow' });
+rect(g, CX + 580, 126, CW - 596, 58, { r: 11, fill: C.slateSoft, stroke: C.slateLine });
+icon(g, 'route', CX + 594, 142, 1, C.slate);
+txt(g, CX + 628, 149, 'AgentCoordinator', { size: 14.5, w: 800 });
+txt(g, CX + 628, 168, 'for each warehouse × vehicle asks Q1 → Q5', { size: 11.5, fill: C.ink2 });
+
+// ---- row 2: three domains (tools + agents)
+const DOM = [
+  { name: 'Warehouse', qs: 'Q1 stock', tools: ['warehouse_inventory_db', 'shelf_iot_sensors', 'inbound_outbound_logs'], ag: 'W' },
+  { name: 'Transportation', qs: 'Q2 capacity · Q4 time', tools: ['fleet_specs_catalog', 'live_gps_telemetry', 'route_eta_calculator'], ag: 'T' },
+  { name: 'Logistics', qs: 'Q3 distance · Q5 cost', tools: ['gis_distance_matrix', 'fuel_and_toll_rates', 'billing_quote_api'], ag: 'L' },
+];
+const PW = 306, PG = 16, PY = 234, PH = 246;
+const POISON = [2, 2], LIAR = [2, 1];               // worked example: billing_quote_api, L_Agent_2
+const toolPos = {}, agentPos = {};
+const SPLIT = {
+  warehouse_inventory_db: ['warehouse_', 'inventory_db'], shelf_iot_sensors: ['shelf_iot_', 'sensors'],
+  inbound_outbound_logs: ['inbound_', 'outbound_logs'], fleet_specs_catalog: ['fleet_specs_', 'catalog'],
+  live_gps_telemetry: ['live_gps_', 'telemetry'], route_eta_calculator: ['route_eta_', 'calculator'],
+  gis_distance_matrix: ['gis_distance_', 'matrix'], fuel_and_toll_rates: ['fuel_and_', 'toll_rates'],
+  billing_quote_api: ['billing_', 'quote_api'],
+};
+// questions flow from coordinator down into every domain
+g = group();
+path(g, `M${CX + 870},184 V206 H${CX + PW / 2} V${PY - 2}`, { stroke: C.slate, end: 'url(#a-slate)', cls: 'flow' });
+path(g, `M${CX + 870},206 H${CX + PW + PG + PW / 2} V${PY - 2}`, { stroke: C.slate, end: 'url(#a-slate)', cls: 'flow' });
+path(g, `M${CX + 870},206 H${CX + 2 * (PW + PG) + PW / 2} V${PY - 2}`, { stroke: C.slate, end: 'url(#a-slate)', cls: 'flow' });
+
+DOM.forEach((d, di) => {
+  const x = CX + di * (PW + PG);
+  const gp = group();
+  rect(gp, x, PY, PW, PH, { r: 14, fill: '#fff', stroke: C.line });
+  txt(gp, x + 16, PY + 24, d.name.toUpperCase(), { size: 11, w: 800, fill: C.ink, ls: 1.2 });
+  txt(gp, x + PW - 16, PY + 24, d.qs, { size: 11, w: 600, fill: C.teal, anchor: 'end' });
+  // tools
+  d.tools.forEach((t, ti) => {
+    const tx = x + 10 + ti * 97, ty = PY + 40, bad = di === POISON[0] && ti === POISON[1];
+    rect(gp, tx, ty, 92, 50, { r: 9, fill: bad ? C.amber : C.slateSoft, stroke: bad ? C.amber : C.slateLine });
+    icon(gp, 'db', tx + 74, ty + 5, 0.5, bad ? '#fff' : C.slate);
+    const [l1, l2] = SPLIT[t];
+    txt(gp, tx + 8, ty + 16, l1, { size: 9.8, w: 700, fill: bad ? '#fff' : C.ink });
+    txt(gp, tx + 8, ty + 29, l2, { size: 9.8, w: 700, fill: bad ? '#fff' : C.ink });
+    txt(gp, tx + 8, ty + 43, bad ? 'C1 · poisoned ×α' : '', { size: 9.5, w: bad ? 700 : 400, fill: bad ? '#fdf1e2' : C.muted });
+    toolPos[`${di}-${ti}`] = [tx + 46, ty + 50];
+  });
+  // agents: agent k reads tool k (primary) and tool k-1 (backup)
+  const ay = PY + 186;
+  [0, 1, 2].forEach(k => {
+    const axp = x + 56 + k * 97 - 12;
+    const liar = di === LIAR[0] && k === LIAR[1];
+    const prim = k, back = (k + 2) % 3;
+    for (const [ti, dash] of [[prim, null], [back, '4 4']]) {
+      const [tx, ty] = toolPos[`${di}-${ti}`];
+      const bad = di === POISON[0] && ti === POISON[1];
+      path(gp, `M${tx},${ty} C${tx},${ty + 40} ${axp},${ay - 60} ${axp},${ay - 22}`,
+           { stroke: bad ? C.amber : '#b8c2cd', sw: bad ? 2 : 1.4, dash });
+    }
+    el('circle', { cx: axp, cy: ay, r: 21, fill: liar ? C.amber : '#fff', stroke: liar ? C.amber : C.slate, 'stroke-width': 1.6,
+                   class: liar ? 'pulse' : null }, gp);
+    icon(gp, liar ? 'mask' : 'bot', axp - 11, ay - 11, 0.92, liar ? '#fff' : C.slate);
+    txt(gp, axp, ay + 36, `${d.ag}_Agent_${k + 1}`, { size: 10.5, w: 700, fill: liar ? C.amber : C.ink, anchor: 'middle' });
+    if (liar) txt(gp, axp, ay + 49, 'C2 · liar', { size: 9.5, w: 700, fill: C.amber, anchor: 'middle' });
+    agentPos[`${di}-${k}`] = [axp, ay];
+  });
+});
+// legend for primary / backup inside the domain row
+g = group();
+
+
+// ---- row 3: claims in transit (AttackedChannel)
+const CHY = 512;
+g = group();
+rect(g, CX, CHY, CW, 66, { r: 12, fill: '#fff', stroke: C.line });
+txt(g, CX + 16, CHY + 22, 'CLAIMS IN TRANSIT', { size: 10.5, w: 700, fill: C.muted, ls: 1.4 });
+txt(g, CX + 16, CHY + 40, 'AttackedChannel', { size: 13, w: 700 });
+txt(g, CX + 16, CHY + 56, 'answer + 2 readings per agent', { size: 10.5, fill: C.ink2 });
+DOM.forEach((d, di) => {
+  [0, 1, 2].forEach(k => {
+    const x = CX + 228 + di * 240 + k * 74, y = CHY + 18;
+    const liar = di === LIAR[0] && k === LIAR[1];
+    const poisonedPrim = di === POISON[0] && k === POISON[1];
+    const poisonedBack = di === POISON[0] && (k + 2) % 3 === POISON[1];
+    const cells = [liar || poisonedPrim, liar || poisonedPrim, liar || poisonedBack];   // answer, r1, r2
+    [0, 1, 2].forEach(c => el('rect', { x: x + c * 21, y, width: c ? 18 : 20, height: 30, rx: 4,
+      fill: cells[c] ? C.amber : (c ? C.slateSoft : '#e3e8ee') }, g));
+    // agent → packet
+    const [ax, ay] = agentPos[`${di}-${k}`];
+  });
+});
+txt(g, CX + CW - 16, CHY + 60, 'amber = corrupted value', { size: 10, fill: C.amber, anchor: 'end' });
+// agents → channel arrows (one per domain)
+DOM.forEach((d, di) => {
+  const x = CX + di * (PW + PG) + PW / 2;
+  path(g, `M${x},${PY + PH + 22} V${CHY - 2}`, { stroke: C.slate, end: 'url(#a-slate)', cls: 'flow' });
+});
+
+// ---- row 4: the defense
+const DY = 604, DH = 228;
+g = group();
+rect(g, CX, DY, CW, DH, { r: 16, fill: 'url(#gTeal)', stroke: C.tealLine, sw: 1.4 });
+icon(g, 'shield', CX + 16, DY + 14, 1.15, C.teal);
+txt(g, CX + 50, DY + 32, 'DEFENSE', { size: 15, w: 800, fill: C.teal, ls: 1.5 });
+txt(g, CX + 140, DY + 32, 'decide(question, key, agents, ask) → decision', { size: 12, fill: C.ink2 });
+path(g, `M${CX + CW / 2},${CHY + 66} V${DY - 2}`, { stroke: C.teal, end: 'url(#a-teal)', cls: 'flow', sw: 2 });
+const layers = [
+  ['Evidence', 'votes → plurality → seeded tie-break → decision'],
+  ['Blame', 'pure rules: which agents and tools were wrong'],
+  ['Memory', 'trust scores · quarantine · fact & slice flags · probation'],
+  ['Policy', 'whom to ask, what to vote on, when to learn'],
+  ['Ledger', 'SHA-256 hash chain · one entry per reading · verify_chain()'],
+];
+layers.forEach(([n, d], i) => {
+  const y = DY + 48 + i * 34, w = 470;
+  const gg = group(g);
+  rect(gg, CX + 16, y, w, 28, { r: 8, fill: i === 4 ? '#fff' : `rgba(30,127,134,${0.08 + i * 0.05})`, stroke: i === 4 ? C.tealLine : 'none', dash: i === 4 ? '4 3' : null });
+  badge(gg, CX + 32, y + 14, i + 1, i === 4 ? C.teal2 : C.teal);
+  if (i === 4) icon(gg, 'chain', CX + 50, y + 5, 0.75, C.teal);
+  txt(gg, CX + (i === 4 ? 72 : 52), y + 18.5, n, { size: 12.5, w: 700, fill: C.ink });
+  txt(gg, CX + 140, y + 18.5, d, { size: 11.5, fill: C.ink2 });
+});
+// policies
+const pol = [
+  ['No defense', 'trusts 1 random agent', 'baseline', C.slate, false],
+  ['D1 · Majority vote', 'votes over the 3 answers', 'layer 1 · this paper', C.teal, true],
+  ['D1b · Reading vote', 'votes over all 6 readings', 'layer 1', C.teal2, false],
+  ['D4-Base', 'trust ledger + quarantine', 'layers 1 – 5', C.teal2, false],
+  ['D4+', 'cascade · fact flags · fast path · recovery', 'layers 1 – 5', C.teal2, false],
+];
+txt(g, CX + 512, DY + 58, 'POLICIES COMPARED', { size: 10.5, w: 700, fill: C.teal, ls: 1.4 });
+pol.forEach(([n, d, l, col, hero], i) => {
+  const y = DY + 68 + i * 30;
+  const gg = group(g);
+  rect(gg, CX + 506, y, 428, 26, { r: 8, fill: hero ? C.teal : '#fff', stroke: hero ? C.teal : C.tealLine });
+  el('circle', { cx: CX + 520, cy: y + 13, r: 4.5, fill: hero ? '#fff' : col }, gg);
+  txt(gg, CX + 532, y + 17.5, n, { size: 12, w: 700, fill: hero ? '#fff' : C.ink });
+  txt(gg, CX + 680, y + 17.5, d, { size: 11, fill: hero ? '#e2f3f3' : C.ink2 });
+  txt(gg, CX + 924, y + 17.5, l, { size: 10, w: 600, fill: hero ? '#cdeaea' : C.muted, anchor: 'end' });
+});
+
+// ---- row 5: plan selection
+const RY = 860;
+g = group();
+path(g, `M${CX + CW / 2},${DY + DH} V${RY - 2}`, { stroke: C.teal, end: 'url(#a-teal)', cls: 'flow', sw: 2 });
+txt(g, CX + CW / 2 + 10, DY + DH + 17, 'decided values', { size: 10.5, fill: C.muted, italic: true });
+rect(g, CX, RY, CW, 74, { r: 14, fill: '#fff', stroke: C.line });
+icon(g, 'route', CX + 16, RY + 16, 1.1, C.slate);
+txt(g, CX + 50, RY + 31, 'Plan selection', { size: 14.5, w: 800 });
+txt(g, CX + 50, RY + 50, 'cheapest feasible warehouse × vehicle', { size: 11.5, fill: C.ink2 });
+txt(g, CX + 50, RY + 64, 'stock ≥ qty · capacity ≥ qty · min cost, then time', { size: 11, fill: C.muted });
+// outcome chips
+rect(g, CX + 380, RY + 14, 250, 46, { r: 10, fill: C.tealTint, stroke: C.tealLine });
+txt(g, CX + 394, RY + 33, 'Clean / blocked', { size: 11, w: 700, fill: C.teal });
+txt(g, CX + 394, RY + 51, 'W2 · Van · cost 270', { size: 14, w: 800, fill: C.teal });
+txt(g, CX + 652, RY + 42, 'vs', { size: 12, fill: C.muted, anchor: 'middle' });
+rect(g, CX + 676, RY + 14, 258, 46, { r: 10, fill: C.amber, stroke: C.amber });
+txt(g, CX + 690, RY + 33, 'C3 captures the vote', { size: 11, w: 700, fill: '#fdf1e2' });
+txt(g, CX + 690, RY + 51, 'W3 · Van · 330  (+60)', { size: 14, w: 800, fill: '#fff' });
+
+// ======================================================================= cross-links
+g = group(svg, true);
+// C1 → poisoned tool: along the gap above the domains
+const [ptx] = toolPos[`${POISON[0]}-${POISON[1]}`];
+path(g, `M${AX + AW - 14},${vecY + 21} H${AX + AW + 8} V${220} H${ptx - 24} Q${ptx},220 ${ptx},${PY + 38}`,
+     { stroke: C.amber, dash: '7 6', sw: 2, end: 'url(#a-amber)', cls: 'flow attack' });
+// C2 → liar's packet in the channel, along the gap above the channel
+const lpx = CX + 228 + LIAR[0] * 240 + LIAR[1] * 74 + 30;
+path(g, `M${AX + AW - 14},${vecY + 71} H${AX + AW + 14} V${CHY - 12} H${lpx - 18} Q${lpx},${CHY - 12} ${lpx},${CHY + 14}`,
+     { stroke: C.amber, dash: '7 6', sw: 2, end: 'url(#a-amber)', cls: 'flow attack' });
+// plan → evaluator
+path(g, `M${CX + CW},${RY + 37} H${EX + EW / 2} V${EY + EH + 4}`, { stroke: '#a3a9b1', dash: '2 5', sw: 1.8, end: 'url(#a-muted)' });
+txt(g, CX + CW + 12, RY + 30, 'chosen plan', { size: 10.5, fill: C.muted, italic: true });
+// audits → defense memory
+path(g, `M${EX + 14},${EY + 610} H${CX + CW + 30} V${DY + 130} H${CX + CW + 2}`, { stroke: C.teal, dash: '2 5', sw: 1.8, end: 'url(#a-teal)' });
+// clean world reference: evaluator ↔ coordinator
+
+
+// ======================================================================= legend + caption
+g = group();
+const LY = 962;
+rect(g, 30, LY, 1540, 48, { r: 12, fill: '#fff', stroke: C.line });
+txt(g, 50, LY + 29, 'LEGEND', { size: 11, w: 800, fill: C.ink, ls: 1.4 });
+const leg = [
+  [x => path(g, `M${x},${LY + 24} h34`, { stroke: C.slate, end: 'url(#a-slate)' }), 'question / data flow'],
+  [x => path(g, `M${x},${LY + 24} h34`, { stroke: '#b8c2cd' }), 'primary read'],
+  [x => path(g, `M${x},${LY + 24} h34`, { stroke: '#b8c2cd', dash: '4 4' }), 'backup read'],
+  [x => path(g, `M${x},${LY + 24} h34`, { stroke: C.amber, dash: '7 6', sw: 2, end: 'url(#a-amber)' }), 'attack vector'],
+  [x => el('rect', { x, y: LY + 15, width: 18, height: 18, rx: 4, fill: C.amber }, g), 'corrupted tool / agent / value'],
+  [x => path(g, `M${x},${LY + 24} h34`, { stroke: C.teal, dash: '2 5', sw: 1.8, end: 'url(#a-teal)' }), 'audit feedback'],
+  [x => path(g, `M${x},${LY + 24} h34`, { stroke: '#a3a9b1', dash: '2 5', sw: 1.8, end: 'url(#a-muted)' }), 'evaluation only'],
+];
+leg.reduce((x, [draw, label]) => { draw(x); txt(g, x + 44, LY + 28.5, label, { size: 11.5, fill: C.ink2 }); return x + 54 + label.length * 6.3 + 22; }, 130);
+txt(g, 30, 1040, 'Highlighted: the worked example of §1.5. billing_quote_api is poisoned and L_Agent_2 lies, both ×2 on W2: two of the three Logistics votes are corrupted.',
+    { size: 11.5, fill: C.muted });
+
+// ======================================================================= export
+function serialize() {
+  const clone = svg.cloneNode(true);
+  clone.querySelectorAll('.in').forEach(n => { n.removeAttribute('class'); n.style.cssText = ''; });
+  clone.querySelectorAll('.flow,.pulse').forEach(n => n.removeAttribute('class'));
+  clone.setAttribute('width', 1600); clone.setAttribute('height', 1060);
+  return new XMLSerializer().serializeToString(clone);
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+document.getElementById('svgdl').onclick = () =>
+  download(new Blob([serialize()], { type: 'image/svg+xml' }), 'aegimas_system_architecture.svg');
+document.getElementById('png').onclick = async () => {
+  const scale = 2, img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialize());
+  await img.decode();
+  const cv = document.createElement('canvas'); cv.width = 1600 * scale; cv.height = 1060 * scale;
+  const ctx = cv.getContext('2d'); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0, 1600, 1060);
+  cv.toBlob(b => download(b, 'aegimas_system_architecture.png'), 'image/png');
+};
+</script>
+</body>
+</html>
