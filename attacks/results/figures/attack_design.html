@@ -108,11 +108,11 @@
 
   .tip { position: fixed; pointer-events: none; background: #fff; border: 1px solid #e2e1dd; border-radius: 8px;
     padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.08); opacity: 0; transition: opacity .15s; }
-  @media (max-width: 900px) { .panels { grid-template-columns: 1fr; } .vrow { grid-template-columns: 120px 1fr 18px 70px; } }
+  @media (max-width: 900px) { .narrow-ok .panels { grid-template-columns: 1fr; } .narrow-ok .vrow { grid-template-columns: 120px 1fr 18px 70px; } }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap narrow-ok">
   <div class="intro">
     <h1>Attack design: how one tool and one agent capture the vote</h1>
     <p id="introText"></p>
@@ -243,10 +243,66 @@ const ICON = {
   pause: '<svg viewBox="0 0 12 12"><rect x="2" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>',
   play: '<svg viewBox="0 0 12 12"><path d="M3 1.6v8.8L10.2 6z" fill="currentColor"/></svg>',
   replay: '<svg viewBox="0 0 12 12"><path d="M6 1.5a4.5 4.5 0 1 1-4.3 3.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 1.5v3.4h3.4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+  download: '<svg viewBox="0 0 12 12"><path d="M6 1.2v6.6M3.2 5.2 6 8l2.8-2.8M1.6 10.6h8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
+
+/* ---------- PNG export: the card as it is on screen, rendered at 2× ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function savePNG(card, filename, scale = 2, pad = 24, w = 1140) {
+  // Always export at a fixed desktop width, whatever the size of the reader's window.
+  card.querySelectorAll('[data-v]').forEach(n => { n.textContent = Math.round(+n.dataset.v); });  // finish count-ups
+  const clone = card.cloneNode(true);
+  clone.querySelector('.btns')?.remove();
+  clone.style.cssText = `width:${w}px;margin:0;box-shadow:none`;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;left:-99999px;top:0;';
+  probe.appendChild(clone); document.body.appendChild(probe);
+  const hgt = Math.ceil(clone.getBoundingClientRect().height);
+  probe.remove();
+  const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n')
+            + '\n*{transition:none!important;animation:none!important}'
+            // the image has no <body>, so give the wrapper the page font and ink
+            + '\n.wrap{font-family:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;color:#1f2328}';
+  const xhtml = new XMLSerializer().serializeToString(clone);
+  const W = w + 2 * pad, H = hgt + 2 * pad;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}">
+    <foreignObject x="${pad}" y="${pad}" width="${w}" height="${hgt}">
+      <div xmlns="http://www.w3.org/1999/xhtml" class="wrap" style="padding:0;max-width:none">
+        <style>${css.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</style>${xhtml}</div>
+    </foreignObject></svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = W * scale; canvas.height = H * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f5f5f3'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
 function player(card, labels, show, ms = 2600) {
   const chips = card.querySelector('.chips'), btns = card.querySelector('.btns');
   const pb = h('button', 'btn', btns), rb = h('button', 'btn', btns, ICON.replay + 'Replay figure');
+  const db = h('button', 'btn', btns, ICON.download + 'Download PNG');
+  db.title = 'Save this figure as a PNG image (the step shown; the full figure if it is still playing)';
+  db.onclick = async () => {
+    started = true;
+    const settle = playing || i < 0;          // still building: save the finished figure
+    stop();
+    if (settle) go(labels.length - 1);
+    db.disabled = true; db.innerHTML = ICON.download + 'Saving…';
+    await sleep(settle ? 2000 : 900);        // let lines draw and numbers finish counting
+    const title = card.querySelector('.fig-title').textContent.split('·')[0].trim().toLowerCase().replace(/\s+/g, '-');
+    const step = labels[i].replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+    try { await savePNG(card, `${title}_${step}.png`); }
+    catch (e) { alert('Could not create the image in this browser: ' + e.message); }
+    db.disabled = false; db.innerHTML = ICON.download + 'Download PNG';
+  };
   let i = -1, timer = null, playing = false, started = false;
   const cs = labels.map((l, i) => { const c = h('button', 'chip', chips, l); c.onclick = () => { started = true; stop(); go(i); }; return c; });
   function go(k) {

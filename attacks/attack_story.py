@@ -3,8 +3,9 @@
     python -m attacks.attack_story            # recompute the data, write the standalone page
     python -m attacks.attack_story --open     # same, then open it in the browser
 
-Writes attacks/results/attack_design.json (the numbers, from the simulator) and
-attacks/results/figures/attack_design.html (a self-contained animated page).
+Writes attacks/results/attack_design.json (the numbers, from the simulator),
+attacks/results/figures/attack_design.html (a self-contained animated page) and
+attacks/results/figures/system_architecture.html (the system architecture diagram).
 The Streamlit tab (attacks/report_tab.py) embeds the same page.
 """
 import argparse
@@ -23,6 +24,8 @@ HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / 'story' / 'attack_design.html'
 DATA_PATH = HERE / 'results' / 'attack_design.json'
 PAGE_PATH = HERE / 'results' / 'figures' / 'attack_design.html'
+ARCH_TEMPLATE = HERE / 'story' / 'architecture.html'
+ARCH_PATH = HERE / 'results' / 'figures' / 'system_architecture.html'
 
 REQUEST = ('Malaria Treatment', 50, 'Muyinga Health Centre')
 LIAR, TOOL, TARGET, ALPHA = 'L_Agent_2', 'billing_quote_api', 'W2', 2.0   # the worked example (§1.5)
@@ -142,7 +145,9 @@ def main():
     data = load_data(rebuild=not args.cached)
     PAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
     PAGE_PATH.write_text(page(data), encoding='utf-8')
-    print('wrote', DATA_PATH.relative_to(HERE.parent), 'and', PAGE_PATH.relative_to(HERE.parent))
+    ARCH_PATH.write_text(ARCH_TEMPLATE.read_text(encoding='utf-8'), encoding='utf-8')
+    for path in (DATA_PATH, PAGE_PATH, ARCH_PATH):
+        print('wrote', path.relative_to(HERE.parent))
     if args.open:
         webbrowser.open(PAGE_PATH.as_uri())
 
