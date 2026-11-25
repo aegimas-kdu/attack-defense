@@ -583,3 +583,12 @@ with tab_graph:
             'a general win: no attack here has a reforming agent, so these attacks can only show the cost of recovery, '
             'not its benefit.'
         )
+
+
+
+# =============================================================================
+# Attack figures: the report's Attack Design section, No defense vs Majority vote
+# =============================================================================
+with tab_report:
+    from attacks.report_tab import render as render_report
+    render_report()
