@@ -1,0 +1,56 @@
+# Publishes the research figures to GitHub Pages on every push to main.
+# The figures are rebuilt from the simulator first, so the site always matches the code.
+name: Publish figures
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:        # lets you re-run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Rebuild the figures from the simulator
+        run: python -m figures.build
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp results/figures/attack_design.html _site/
+          cp results/figures/system_architecture.html _site/
+          BUILT="$(date -u '+%Y-%m-%d %H:%M UTC') · commit ${GITHUB_SHA::7}"
+          sed "s|<title>|<meta name=\"built\" content=\"$BUILT\">\n<title>|" figures/templates/index.html > _site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

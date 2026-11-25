@@ -1,0 +1,6 @@
+# Python packages needed to run the Attack Lab (app.py) and the figure builder.
+# Streamlit Community Cloud installs these automatically on every deploy.
+streamlit>=1.40
+altair>=5.0
+pandas>=2.0
+pytest>=8.0

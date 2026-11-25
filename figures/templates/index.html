@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEGIMAS · research figures</title>
+<style>
+  :root { --ink: #1f2328; --ink2: #4a5059; --muted: #8a8f98; --line: #ebeae6;
+          --amber: #c07218; --amber-soft: #f6e7d4; --teal: #1e7f86; --teal-tint: #eef7f7; --slate: #607284; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f5f3; color: var(--ink);
+    font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 22px; }
+  .tag { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: var(--teal); }
+  h1 { font-size: 34px; letter-spacing: -.02em; margin: 6px 0 10px; }
+  p.lead { color: var(--ink2); font-size: 16px; line-height: 1.55; max-width: 760px; margin: 0 0 34px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #fcfcfc; border: 1px solid var(--line);
+    border-radius: 16px; padding: 22px 22px 20px; transition: transform .25s, box-shadow .25s, border-color .25s; }
+  a.card:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(20,20,20,.07); border-color: #dcdad4; }
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+  .card h2 { font-size: 19px; margin: 8px 0 6px; }
+  .card p { color: var(--ink2); font-size: 14px; line-height: 1.5; margin: 0 0 14px; }
+  .go { font-size: 13px; font-weight: 700; }
+  .dots { display: flex; gap: 6px; margin-bottom: 4px; }
+  .dots i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">AEGIMAS</div>
+  <h1>Trust-ledgered resilience of multi-agent AI systems</h1>
+  <p class="lead">Interactive figures from our research on combined Byzantine and tool-poisoning attacks against a
+    humanitarian logistics multi-agent system. Every number comes from the simulator and is rebuilt automatically
+    each time the code changes.</p>
+  <div class="grid">
+    <a class="card" href="system_architecture.html">
+      <div class="dots"><i style="background:var(--slate)"></i><i style="background:var(--teal)"></i><i style="background:var(--amber)"></i></div>
+      <div class="kicker" style="color:var(--slate)">Overview</div>
+      <h2>System architecture and threat model</h2>
+      <p>Coordinator, 9 agents and 9 tools, the five defense layers, the adversary's two attack vectors and the offline evaluator.</p>
+      <span class="go" style="color:var(--slate)">Open diagram →</span>
+    </a>
+    <a class="card" href="attack_design.html">
+      <div class="dots"><i style="background:var(--amber)"></i><i style="background:var(--teal)"></i></div>
+      <div class="kicker" style="color:var(--amber)">Attack design</div>
+      <h2>How one tool and one agent capture the vote</h2>
+      <p>Animated figures: C0 → C3 under No defense and Majority vote, the success condition, and the attack-strength threshold α*.</p>
+      <span class="go" style="color:var(--amber)">Open figures →</span>
+    </a>
+  </div>
+  <footer>Each figure has Download PNG buttons for reports and slides.<br>
+    <span id="built"></span></footer>
+</div>
+<script>
+  const built = document.querySelector('meta[name="built"]');
+  if (built) document.getElementById('built').textContent = 'Last built: ' + built.content;
+</script>
+</body>
+</html>

@@ -325,7 +325,7 @@ def main():
     parser = argparse.ArgumentParser(description='Generate the evaluation tables used in the defense paper.')
     parser.add_argument('--seeds', nargs=2, type=int, metavar=('START', 'END'), default=(101, 200),
                         help='Inclusive test-seed range for the final report (default: 101 200).')
-    parser.add_argument('--output', default='results/final.txt', help='Path to the final report output.')
+    parser.add_argument('--output', default='final.txt', help='Final report file name (inside results/defense/).')
     args = parser.parse_args()
 
     start_seed, end_seed = args.seeds
@@ -353,7 +353,7 @@ def main():
     baseline_methods = {'D1 answer vote', 'D1b reading vote'}
     baseline_rows = [row for row in rows if row['method'] in baseline_methods]
 
-    results_dir = Path(__file__).resolve().parent.parent / 'results'
+    results_dir = Path(__file__).resolve().parent.parent / 'results' / 'defense'
     results_dir.mkdir(parents=True, exist_ok=True)
     write_table(baseline_rows, results_dir / 'phase_b_baselines.txt', results_dir / 'phase_b_notes.txt')
     write_table(rows, results_dir / 'phase_c.txt', results_dir / 'phase_c_notes.txt')
