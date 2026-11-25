@@ -17,6 +17,7 @@ from attacks import sweep_schema as S
 from attacks.sweep import REQUEST as SWEEP_REQUEST, SWEEP_DEFENSES, load_results, run_sweep
 from attacks.campaign import load_campaigns
 from attacks.campaign_schema import LEARNS_FROM_AUDITS
+REQUEST_2 = ('Tuberculosis Treatment', 200, 'Rutana Refugee Camp')
 
 from simulator import registry as R
 from simulator import truth as T
@@ -324,8 +325,13 @@ with tab_map:
                 'Run a sweep from the terminal for long runs: `python -m attacks.sweep d4plus`.')
     st.caption(f'Sweep request: {" | ".join(map(str, SWEEP_REQUEST))}')
 
-    status = [{'Defense': name, 'Cached': S.result_path(slug).exists()}
+    def last_run(slug):
+        path = S.result_path(slug)
+        return pd.read_csv(path, usecols=['run_at'])['run_at'].max()[:16] if path.exists() else '-'
+
+    status = [{'Defense': name, 'Results saved': S.result_path(slug).exists(), 'Last run': last_run(slug)}
               for slug, (name, _) in SWEEP_DEFENSES.items()]
+    
     st.dataframe(pd.DataFrame(status), hide_index=True, width='stretch')
 
     run_slug = st.selectbox('Defense to run', list(SWEEP_DEFENSES),
@@ -339,23 +345,55 @@ with tab_map:
     cached = [s for s in SWEEP_DEFENSES if S.result_path(s).exists()]
     chosen = st.multiselect('Compare', cached, default=cached,
                             format_func=lambda s: SWEEP_DEFENSES[s][0])
+    
     if chosen:
-        df = load_results(chosen)
-        per_cfg = df.groupby(['defense', 'attack_type', 'config_id'], as_index=False).agg(success=('fooled', 'mean'))
-        st.dataframe(per_cfg.groupby(['defense', 'attack_type'], as_index=False)
-                    .agg(success=('success', 'mean'), configs=('config_id', 'nunique')),
-             hide_index=True, width='stretch')
+        with st.expander('Single request, no audits (240-config sweep)'):
+            df = load_results(chosen)
+            per_cfg = df.groupby(['defense', 'attack_type', 'config_id'], as_index=False).agg(success=('fooled', 'mean'))
+            st.dataframe(per_cfg.groupby(['defense', 'attack_type'], as_index=False)
+                        .agg(success=('success', 'mean'), configs=('config_id', 'nunique')),
+                 hide_index=True, width='stretch')
 
+    st.subheader('Campaign comparison: 30 requests in a row (requests 21-30)')
+    camp_all = load_campaigns()
+    if camp_all.empty:
+        st.info('No campaign data yet. Run: python -m attacks.campaign all')
+    else:
+        map_rate = st.selectbox('Audit rate (D4-Base and D4+ only)', [0.0, 0.1, 0.3, 1.0], index=2, key='map_rate')
+        late_c = camp_all[camp_all.request_no > 20]
+        late_c = late_c[(late_c.audit_rate == map_rate) | (~late_c.defense_slug.isin(list(LEARNS_FROM_AUDITS)))]
+        # Average over seeds and requests first, then over the attacks of each type.
+        per_atk = late_c.groupby(['defense', 'attack_type', 'target'], as_index=False)['fooled'].mean()
+        table = per_atk.pivot_table(index='defense', columns='attack_type', values='fooled', aggfunc='mean')
+        table['All attacks'] = per_atk.groupby('defense')['fooled'].mean()
+        st.dataframe(table.round(3), width='stretch')
+        st.caption('Share of requests with a wrong plan, requests 21-30, averaged over 20 seeds and then over the attacks '
+                   'of each type (C1: 2 attacks, C2: 1, C3: 9, C4: 3). The audit rate only changes D4-Base, D4+ and D4+ (no recovery); '
+                   'the other rows are the same at every rate. The three identical 2-2-2 attacks count three times in C3 '
+                   'and All attacks, so read the single-attack charts in the Graphs tab as well.')
+
+        
 with tab_graph:
     st.divider()
-    st.subheader('Campaigns: learning over 30 requests')
-    camp = load_campaigns()
+    
+    camp_all_req = load_campaigns(request=None)
+    request_view = st.radio('Request', ['Request 1 (Muyinga)', 'Request 2 (Rutana)', 'Average of both'], horizontal=True)
+    text_1, text_2 = '|'.join(map(str, SWEEP_REQUEST)), '|'.join(map(str, REQUEST_2))
+    if request_view.startswith('Request 1'):
+        camp = camp_all_req[camp_all_req.request == text_1]
+    elif request_view.startswith('Request 2'):
+        camp = camp_all_req[camp_all_req.request == text_2]
+    else:
+        camp = camp_all_req[camp_all_req.request.isin([text_1, text_2])]
+    if request_view != 'Request 1 (Muyinga)' and (camp_all_req.request == text_2).sum() < (camp_all_req.request == text_1).sum():
+        st.warning('Request 2 has fewer rows than Request 1, so its campaign run is not finished. Averages are biased until it is.')
+
     if camp.empty:
         st.info('No campaign data yet. Run: python -m attacks.campaign all')
     else:
         attack_choice = st.selectbox('Attack', ['All attacks (average)'] + sorted(camp['target'].unique()))
         rate = st.selectbox('Audit rate (D4-Base and D4+ only)', [0.0, 0.1, 0.3, 1.0], index=2)
-        recovery = st.radio('D4+ recovery', ['On', 'Off', 'Both'], horizontal=True, help='On: D4+ with probation and release. Off: quarantine is permanent.')
+        recovery = st.radio('D4+ recovery', ['On', 'Off', 'Compare'], horizontal=True, help='On: D4+ with probation and release. Off: quarantine is permanent.')
         
         if recovery == 'On':
             camp = camp[camp.defense_slug != 'd4plus_norec']
@@ -371,13 +409,14 @@ with tab_graph:
         per = sel.groupby(['defense', 'target', 'request_no'], as_index=False)['fooled'].mean()
         curve = per.groupby(['defense', 'request_no'], as_index=False)['fooled'].mean()
 
+        st.subheader('Campaigns: learning over 30 requests')
         chart = alt.Chart(curve).mark_line().encode(
             x=alt.X('request_no:Q', title='Request number'),
             y=alt.Y('fooled:Q', title='Share of requests with a wrong plan', scale=alt.Scale(domain=[0, 1])),
             color=alt.Color('defense:N', title='Defense'),
         )
         st.altair_chart(chart, use_container_width=True)
-        scope = 'averaged over all 12 attacks' if attack_choice == 'All attacks (average)' else f'attack: {attack_choice}'
+        scope = ('averaged over all 15 attacks' if attack_choice == 'All attacks (average)' else f'attack: {attack_choice}') + f', request: {request_view}'
         st.caption(
             f'**What this shows ({scope}, audit rate {rate} for D4-Base and D4+).** '
             'Each line is one defense run on 30 requests in a row, with trust carried over between requests. '
@@ -417,6 +456,33 @@ with tab_graph:
             'A line that falls as the audit rate rises means audits are what make the defense work.'
         )
 
+
+        st.markdown('#### Request 1 vs Request 2 (requests 21-30)')
+        cmp = camp_all_req[camp_all_req.request.isin([text_1, text_2]) & (camp_all_req.request_no > 20)].copy()
+        cmp = cmp[(cmp.audit_rate == rate) | (~cmp.defense_slug.isin(list(LEARNS_FROM_AUDITS)))]
+        if recovery == 'On':
+            cmp = cmp[cmp.defense_slug != 'd4plus_norec']
+        elif recovery == 'Off':
+            cmp = cmp[cmp.defense_slug != 'd4plus']
+        if attack_choice != 'All attacks (average)':
+            cmp = cmp[cmp.target == attack_choice]
+        cmp['Request'] = cmp['request'].map({text_1: 'Request 1 (Muyinga)', text_2: 'Request 2 (Rutana)'})
+        cmp = cmp.groupby(['defense', 'Request', 'target'], as_index=False)['fooled'].mean()
+        cmp = cmp.groupby(['defense', 'Request'], as_index=False)['fooled'].mean()
+        cmp_chart = alt.Chart(cmp).mark_bar().encode(
+            x=alt.X('defense:N', title=None, sort=None, axis=alt.Axis(labelAngle=-30, labelLimit=220)),
+            xOffset='Request:N',
+            y=alt.Y('fooled:Q', title='Share of requests with a wrong plan', scale=alt.Scale(domain=[0, 1])),
+            color=alt.Color('Request:N'),
+            tooltip=['defense', 'Request', alt.Tooltip('fooled:Q', format='.3f')],
+        )
+        st.altair_chart(cmp_chart, use_container_width=True)
+        st.caption(f'**What this shows ({scope.split(", request:")[0]}, audit rate {rate}, D4+ recovery: {recovery}).** '
+                   'The attack success rate of each defense on the two requests, side by side. A defense that wins on '
+                   'both requests generalises. This chart ignores the Request selector above. '
+                   'If an attack does not change the plan on Request 2, its rate is 0 for every defense.')
+
+        
         st.markdown('#### False flags vs audit rate (requests 21-30)')
         ff = camp[(camp.request_no > 20) & (camp.defense_slug.isin(list(LEARNS_FROM_AUDITS)))]
         if attack_choice != 'All attacks (average)':
@@ -496,3 +562,24 @@ with tab_graph:
                 'Only D4-Base and D4+ have a trust layer, so D1, D1b and No defense are not drawn. '
                 'Attacks with no lying agent (poisoned tool only) are left out.'
             )
+
+        st.markdown('#### Overall performance of each defense (requests 21-30)')
+        overall = plot[plot.audit_rate == rate].sort_values('fooled')
+        bars = alt.Chart(overall).mark_bar().encode(
+            x=alt.X('fooled:Q', title='Share of requests with a wrong plan (lower is better)',
+                    scale=alt.Scale(domain=[0, 1])),
+            y=alt.Y('defense:N', sort=None, title=None, axis=alt.Axis(labelLimit=300)),
+            color=alt.Color('defense:N', legend=None),
+            tooltip=['defense', alt.Tooltip('fooled:Q', format='.3f')],
+        )
+        labels = bars.mark_text(align='left', dx=4).encode(text=alt.Text('fooled:Q', format='.3f'))
+        st.altair_chart(bars + labels, use_container_width=True)
+        st.caption(
+            f'**What this shows ({scope}, audit rate {rate} for D4-Base and D4+, D4+ recovery: {recovery}).** '
+            'Each bar is the attack success rate of one defense: the share of requests in which the attack changed '
+            'the delivery plan, in requests 21-30 of the 30-request campaigns, averaged over 20 seeds and then over '
+            'the attacks. Shorter is better. '
+            'At audit rate 0.3, D4+ without recovery was not fooled in any of the 15 attacks, but this is not '
+            'a general win: no attack here has a reforming agent, so these attacks can only show the cost of recovery, '
+            'not its benefit.'
+        )

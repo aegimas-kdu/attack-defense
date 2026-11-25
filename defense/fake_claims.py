@@ -122,16 +122,20 @@ def make_noise(seed, n_missions):
 
 class World:
     def __init__(self, seed, poison_mode='none', liar=None, poison_tool='L1', settings=None,
-                 poison_window=(0, None), liar_window=(0, None)):
+                 poison_window=(0, None), liar_window=(0, None), extra_liars=()):
         if settings is None:
             settings = load_settings()
         if liar is not None and liar not in AGENT_TOOLS:
             raise ValueError(f'Unknown liar: {liar}')
+        for extra in extra_liars:
+            if extra not in AGENT_TOOLS:
+                raise ValueError(f'Unknown liar: {extra}')
         self.settings = settings
         self.truth = make_truth(seed)
         self.poison_keys = pick_poison_keys(seed, poison_mode, self.settings.n_scattered_poison_keys)
         self.poison_tool = poison_tool
-        self.liar = liar
+        self.liar = liar                      # the first liar (kept for older code)
+        self.liars = ({liar} if liar is not None else set()) | set(extra_liars)   # every liar
         self.poison_window = poison_window
         self.liar_window = liar_window
         self.sequence = make_sequence(seed, self.settings.n_missions)
@@ -155,7 +159,7 @@ class World:
         for tool, (slip_roll, slip_size, lie_offset) in zip(AGENT_TOOLS[agent], self.noise[(m, qtype, agent)]):
             value = self.tool_value(tool, key, dres, m)
 
-            if agent == self.liar and self._in(self.liar_window, m):
+            if agent in self.liars and self._in(self.liar_window, m):
                 value = truth + lie_offset
             elif slip_roll < self.settings.slip_rate / 2:
                 value += slip_size

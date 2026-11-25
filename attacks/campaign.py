@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from attacks import campaign_schema as C
 from attacks.experiment import run_campaign
-from attacks.map_configs import CAMPAIGN_ATTACKS, build_world, config_columns, config_id
+from attacks.map_configs import CAMPAIGN_ATTACKS, MULTI_ATTACKS, build_world, config_columns, config_id
 from attacks.sweep import REQUEST, SWEEP_DEFENSES, _commit
 
 
@@ -18,7 +18,7 @@ def _done(path, request_text):
 
 
 def run_campaigns(slug, request=REQUEST, n_seeds=None, n_requests=C.N_REQUESTS,
-                  limit=None, progress=None):
+                  limit=None, progress=None, attacks=None):
     """One unit = one attack at one audit rate, over all seeds. Rows are written when the unit
     finishes, so a crash leaves no partial unit. To change seeds or requests, delete the CSV first.
     Returns {'ran': n, 'skipped': n, 'failed': [(unit, error), ...]}."""
@@ -29,7 +29,7 @@ def run_campaigns(slug, request=REQUEST, n_seeds=None, n_requests=C.N_REQUESTS,
     path.parent.mkdir(parents=True, exist_ok=True)
     done = _done(path, request_text)
     new_file = not path.exists()
-    units = [(attack, rate) for attack in CAMPAIGN_ATTACKS for rate in C.rates_for(slug)][:limit]
+    units = [(attack, rate) for attack in (attacks or CAMPAIGN_ATTACKS) for rate in C.rates_for(slug)][:limit]
     stamp, commit = datetime.now(timezone.utc).isoformat(timespec='seconds'), _commit()
     out = {'ran': 0, 'skipped': 0, 'failed': []}
 
@@ -65,22 +65,29 @@ def run_campaigns(slug, request=REQUEST, n_seeds=None, n_requests=C.N_REQUESTS,
     return out
 
 
-def load_campaigns(slugs=None):
+def load_campaigns(slugs=None, request=REQUEST):
     import pandas as pd
     slugs = slugs or list(SWEEP_DEFENSES)
     frames = [pd.read_csv(C.result_path(s)) for s in slugs if C.result_path(s).exists()]
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=C.FIELDS)
-
+    df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=C.FIELDS)
+    if request is not None and not df.empty:
+        df = df[df['request'] == '|'.join(map(str, request))]
+    return df
 
 def main():
     parser = argparse.ArgumentParser(description='Run multi-request campaigns for one defense (or all).')
     parser.add_argument('defense', choices=[*SWEEP_DEFENSES, 'all'])
     parser.add_argument('--seeds', type=int, default=None)
     parser.add_argument('--limit', type=int, default=None, help='only the first N units (timing test)')
+    parser.add_argument('--request', nargs=3, metavar=('ITEM', 'QTY', 'CAMP'), default=None)
+    parser.add_argument('--multi', action='store_true') 
     args = parser.parse_args()
     for slug in (list(SWEEP_DEFENSES) if args.defense == 'all' else [args.defense]):
-        res = run_campaigns(slug, n_seeds=args.seeds, limit=args.limit,
+        request = (args.request[0], int(args.request[1]), args.request[2]) if args.request else REQUEST
+        res = run_campaigns(slug, request=request, n_seeds=args.seeds, limit=args.limit,
+                            attacks=MULTI_ATTACKS if args.multi else None,
                             progress=lambda f, t: print(f'\r{t}', end='', flush=True))
+        
         print(f"\n{slug}: ran {res['ran']}, skipped {res['skipped']}, failed {len(res['failed'])}")
         for unit, err in res['failed']:
             print('  FAILED', unit, err)

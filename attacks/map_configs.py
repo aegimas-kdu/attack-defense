@@ -43,6 +43,14 @@ def build_world(config):
         return combined_attack(agent_id, agent_factor, tool_id, tool_factor,
                                agent_where=dict(agent_where), agent_questions=list(questions),
                                tool_where=dict(tool_where))
+
+    if kind == 'C4':   # several liars plus one poisoned tool
+        liars, tool_id, tool_where, tool_factor = params
+        world = poison_tool(tool_id, tool_factor, where=dict(tool_where))
+        for agent_id, questions, where, factor in liars:
+            world = byzantine_agent(agent_id, factor, where=dict(where), questions=list(questions), world=world)
+        return world
+    
     return no_attack()
 
 
@@ -142,4 +150,19 @@ CAMPAIGN_ATTACKS = [
      ('C3', 'T_Agent_3', _questions('T_Agent_3'), (), 0.3, 'fleet_specs_catalog', (('vehicle', 'Van'),), 0.5)),
     ('C3', 'W_Agent_3 + warehouse_inventory_db · W1',
      ('C3', 'W_Agent_3', _questions('W_Agent_3'), _w('W1'), 0.3, 'warehouse_inventory_db', _w('W1'), 0.5)),
+]
+
+MULTI_ATTACKS = [
+    ('C4', '2 liars same domain (L_Agent_1 + L_Agent_2) + gis · W1',
+     ('C4', ((  'L_Agent_1', _questions('L_Agent_1'), _w('W1'), 0.3),
+              ('L_Agent_2', _questions('L_Agent_2'), _w('W1'), 0.3)),
+      'gis_distance_matrix', _w('W1'), 0.5)),
+    ('C4', '2 liars different domains (L_Agent_1 + T_Agent_1) + gis · W1',
+     ('C4', (('L_Agent_1', _questions('L_Agent_1'), _w('W1'), 0.3),
+             ('T_Agent_1', _questions('T_Agent_1'), (), 0.3)),
+      'gis_distance_matrix', _w('W1'), 0.5)),
+    ('C4', '2 liars (L_Agent_1 + L_Agent_2), poison on unused W3',
+     ('C4', (('L_Agent_1', _questions('L_Agent_1'), _w('W1'), 0.3),
+             ('L_Agent_2', _questions('L_Agent_2'), _w('W1'), 0.3)),
+      'gis_distance_matrix', _w('W3'), 0.5)),
 ]

@@ -55,15 +55,19 @@ def run_world(world, defense):
 
     report = defense.report()
     quarantined_agents = set(report.get('quarantined_agents', []))
+
+    # Every liar of the world (one or several). Liars are never counted as honest agents.
+    liars = set(getattr(world, 'liars', set()))
+    if not liars and world.liar is not None:
+        liars = {world.liar}
     liar_quarantined = None
-    if world.liar is not None:
+    if liars:
         if world.liar_live_at_end():
-            liar_quarantined = 1 if world.liar in quarantined_agents else 0
+            liar_quarantined = 1 if liars <= quarantined_agents else 0   # all liars caught
         else:
             liar_quarantined = 0
-        quarantined_agents -= {world.liar}
-    if world.liar is not None and not world.liar_live_at_end():
-        quarantined_agents.discard(world.liar)
+        quarantined_agents -= liars
+
     bad_tools = {world.poison_tool} if world.poison_keys and world.poison_live_at_end() else set()
     quarantined_tools = set(report.get('quarantined_tools', [])) - bad_tools
 
